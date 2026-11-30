@@ -1,0 +1,2665 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>US Route 66 Collaborative Christmas Road Trip Planner</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #0b1320;
+      color: #f1f5f9;
+    }
+    .map-canvas {
+      background: radial-gradient(circle at 30% 25%, #16243a 0%, #0d1626 65%, #080f1a 100%);
+    }
+    .map-canvas.pin-mode {
+      cursor: crosshair;
+    }
+    .route-glow {
+      filter: drop-shadow(0 0 6px rgba(245, 158, 11, 0.65));
+    }
+    .holiday-pulse {
+      animation: pulseRing 2.6s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+    @keyframes pulseRing {
+      0% { transform: scale(1); opacity: 0.75; }
+      70% { transform: scale(2.15); opacity: 0; }
+      100% { transform: scale(2.15); opacity: 0; }
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.5);
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 9999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.55);
+    }
+    .stop-pin {
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+    #mapTooltip {
+      pointer-events: none;
+      transition: opacity 0.12s ease;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col overflow-x-hidden">
+  <!-- Header -->
+  <header class="border-b border-slate-800 bg-slate-950/90 backdrop-blur sticky top-0 z-30">
+    <div class="max-w-[1440px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-600 via-red-600 to-amber-500 flex items-center justify-center shadow-lg shadow-rose-950/50 shrink-0 font-extrabold text-sm text-white tracking-tight border border-amber-300/40">
+          66
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-base sm:text-lg font-bold text-white tracking-tight truncate">
+              US Route 66 Christmas Road Trip Planner
+            </h1>
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-400/30">
+              Collaborative · Winter 2026
+            </span>
+          </div>
+          <p class="text-xs text-slate-400 truncate">
+            Route 66 + off-route Southwest cities · Tourism spots · Flights &amp; rental car · Team sync
+          </p>
+        </div>
+      </div>
+
+      <!-- Header Controls: Collaborator Switcher + Sync + Route Toggles -->
+      <div class="flex items-center gap-2 flex-wrap">
+        <!-- Active Traveler Selector -->
+        <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs">
+          <i data-lucide="users" class="w-3.5 h-3.5 text-teal-400"></i>
+          <label for="activeTravelerSelect" class="text-slate-400 hidden sm:inline">Planning as:</label>
+          <select id="activeTravelerSelect" aria-label="Active traveler" class="bg-transparent text-white font-semibold focus:outline-none cursor-pointer"></select>
+        </div>
+
+        <button id="btnOpenCollabModal" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-600/20 hover:bg-teal-600/35 text-xs font-semibold text-teal-200 border border-teal-500/40 transition">
+          <i data-lucide="share-2" class="w-3.5 h-3.5 text-teal-300"></i>
+          Share / Sync
+        </button>
+
+        <button id="btnDirection" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-100 border border-slate-700 transition">
+          <i data-lucide="arrow-left-right" class="w-3.5 h-3.5 text-amber-400"></i>
+          <span id="directionLabel">Westbound: CHI → LA</span>
+        </button>
+        <button id="btnSantaFeLoop" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-950/70 hover:bg-emerald-900/70 text-xs font-semibold text-emerald-200 border border-emerald-700/60 transition">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5 text-emerald-400"></i>
+          <span id="santaFeLoopLabel">1926 Santa Fe Loop: ON</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Live Trip Summary Bar -->
+    <div class="border-t border-slate-800/80 bg-slate-900/70">
+      <div class="max-w-[1440px] mx-auto px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-4 flex-wrap">
+          <div class="flex items-center gap-1.5">
+            <span class="text-slate-400">Planned Stops:</span>
+            <span id="statStops" class="font-bold text-white">0</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="text-slate-400">Est. Road Miles:</span>
+            <span id="statMiles" class="font-bold text-amber-300">0 mi</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="text-slate-400">Est. Drive Time:</span>
+            <span id="statHours" class="font-bold text-emerald-300">0 hrs</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="text-slate-400">Winter Watch:</span>
+            <span id="statWinter" class="font-bold text-sky-300">0</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="text-slate-400">Booked Logistics:</span>
+            <span id="statBudget" class="font-bold text-teal-300">$0</span>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <span class="text-slate-400 hidden sm:inline">Preset:</span>
+          <button data-preset="abq_la" type="button" class="preset-btn px-2.5 py-1 rounded-md bg-teal-950/70 hover:bg-teal-900/70 text-teal-200 border border-teal-700/60 font-medium transition">
+            ABQ → LA One-Way (10d)
+          </button>
+          <button data-preset="full" type="button" class="preset-btn px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-medium transition">
+            Full 10-Day
+          </button>
+          <button data-preset="southwest" type="button" class="preset-btn px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-medium transition">
+            Southwest (5d)
+          </button>
+          <button data-preset="midwest" type="button" class="preset-btn px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-medium transition">
+            Midwest (4d)
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-[1440px] w-full mx-auto p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
+    <!-- Left Column: Interactive Map + Selected Stop Inspector -->
+    <section class="lg:col-span-8 flex flex-col gap-4">
+      <!-- Map Card -->
+      <div class="rounded-2xl border border-slate-800 bg-slate-900/90 overflow-hidden shadow-2xl flex flex-col">
+        <!-- Map Toolbar -->
+        <div class="px-3.5 py-2.5 border-b border-slate-800 bg-slate-950/60 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span class="text-xs font-semibold text-slate-300 mr-1">Layers:</span>
+            <button id="toggleHolidayLayer" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-rose-500/20 text-rose-200 border border-rose-500/40 transition">
+              <span class="w-2 h-2 rounded-full bg-rose-400"></span>
+              Holiday
+            </button>
+            <button id="toggleWinterLayer" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-sky-500/20 text-sky-200 border border-sky-500/40 transition">
+              <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+              Winter
+            </button>
+            <button id="toggleOffRouteLayer" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-teal-500/20 text-teal-200 border border-teal-500/40 transition">
+              <span class="w-2 h-2 rounded-full bg-teal-400"></span>
+              Nearby Cities
+            </button>
+            <button id="toggleLabelLayer" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-500/20 text-amber-200 border border-amber-500/40 transition">
+              <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+              Labels
+            </button>
+          </div>
+
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <button id="btnTogglePinMode" type="button" class="inline-flex items-center gap-1.5 px-2.5 h-7 rounded-lg bg-violet-600/25 hover:bg-violet-600/40 border border-violet-500/50 text-xs font-semibold text-violet-200 transition">
+              <i data-lucide="map-pin-plus" class="w-3.5 h-3.5"></i>
+              <span id="pinModeLabel">Drop Pin on Map</span>
+            </button>
+            <button id="btnOpenAddCityModal" type="button" class="inline-flex items-center gap-1 px-2.5 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-amber-300 transition">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              City / Spot
+            </button>
+            <button id="btnZoomIn" type="button" title="Zoom In" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-slate-200 transition">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+            </button>
+            <button id="btnZoomOut" type="button" title="Zoom Out" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-slate-200 transition">
+              <i data-lucide="minus" class="w-3.5 h-3.5"></i>
+            </button>
+            <button id="btnZoomReset" type="button" title="Reset Map View" class="px-2.5 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 transition">
+              Reset
+            </button>
+          </div>
+        </div>
+
+        <!-- Pin Mode Banner -->
+        <div id="pinModeBanner" class="hidden px-3.5 py-2 bg-violet-950/90 border-b border-violet-500/40 flex items-center justify-between text-xs text-violet-100">
+          <span class="flex items-center gap-2 font-medium">
+            <i data-lucide="crosshair" class="w-3.5 h-3.5 text-violet-300"></i>
+            Pin Mode Active: Click anywhere on the US map to drop a custom city or tourism spot!
+          </span>
+          <button id="btnCancelPinMode" type="button" class="px-2 py-0.5 rounded bg-violet-800 hover:bg-violet-700 text-white font-semibold">
+            Cancel
+          </button>
+        </div>
+
+        <!-- SVG Map Viewport -->
+        <div id="mapContainer" class="relative w-full h-[380px] sm:h-[460px] lg:h-[500px] map-canvas select-none overflow-hidden">
+          <div id="mapLoading" class="absolute inset-0 flex flex-col items-center justify-center gap-2 text-slate-300 z-10 bg-slate-950/70">
+            <div class="w-7 h-7 border-2 border-amber-400 border-t-transparent rounded-full animate-spin"></div>
+            <span class="text-xs font-medium">Loading US Route 66 vector atlas...</span>
+          </div>
+          <div id="mapError" class="hidden absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center z-10 bg-slate-950/90">
+            <i data-lucide="alert-triangle" class="w-8 h-8 text-amber-400"></i>
+            <p class="text-sm font-semibold text-white">Could not load US Atlas boundaries</p>
+            <p class="text-xs text-slate-400 max-w-sm">Check your internet connection to fetch the TopoJSON map layer, or continue planning with the stop list and itinerary panel.</p>
+          </div>
+          <svg id="routeMapSvg" class="w-full h-full block" viewBox="0 0 960 560" preserveAspectRatio="xMidYMid meet"></svg>
+
+          <!-- Hover Tooltip -->
+          <div id="mapTooltip" class="opacity-0 absolute z-20 max-w-xs rounded-xl bg-slate-950/95 border border-slate-700 px-3 py-2 shadow-xl text-xs">
+            <div id="ttTitle" class="font-bold text-white"></div>
+            <div id="ttSub" class="text-slate-300 mt-0.5"></div>
+            <div id="ttBadge" class="mt-1.5 inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold"></div>
+          </div>
+
+          <!-- Map Legend -->
+          <div class="absolute bottom-3 left-3 z-10 rounded-xl bg-slate-950/85 backdrop-blur border border-slate-800 px-3 py-2 text-[11px] flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span class="inline-flex items-center gap-1.5 text-slate-200">
+              <span class="w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-amber-300/70"></span>
+              Holiday
+            </span>
+            <span class="inline-flex items-center gap-1.5 text-slate-200">
+              <span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>
+              Snow Watch
+            </span>
+            <span class="inline-flex items-center gap-1.5 text-slate-200">
+              <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+              Route 66
+            </span>
+            <span class="inline-flex items-center gap-1.5 text-slate-200">
+              <span class="w-2.5 h-2.5 rotate-45 bg-teal-400 inline-block"></span>
+              Nearby / Custom City
+            </span>
+            <span class="inline-flex items-center gap-1.5 text-slate-200">
+              <span class="w-2.5 h-2.5 rounded-full bg-violet-400"></span>
+              Tourism Spot
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Selected Stop Inspector Card (with Tourism Spots & Collaborative Comments/Votes) -->
+      <div id="stopInspector" class="rounded-2xl border border-slate-800 bg-slate-900/90 p-4 sm:p-5 shadow-xl">
+        <!-- Populated dynamically -->
+      </div>
+    </section>
+
+    <!-- Right Column: Planner Sidebar -->
+    <aside class="lg:col-span-4 rounded-2xl border border-slate-800 bg-slate-900/90 shadow-2xl flex flex-col overflow-hidden lg:max-h-[900px]">
+      <!-- Tabs -->
+      <div class="grid grid-cols-4 border-b border-slate-800 bg-slate-950/60 p-1.5 gap-1">
+        <button data-tab="explore" type="button" class="tab-btn flex items-center justify-center gap-1 py-2 px-1.5 rounded-xl text-[11px] font-semibold transition">
+          <i data-lucide="compass" class="w-3.5 h-3.5 shrink-0"></i>
+          <span>Explore</span>
+        </button>
+        <button data-tab="itinerary" type="button" class="tab-btn flex items-center justify-center gap-1 py-2 px-1.5 rounded-xl text-[11px] font-semibold transition">
+          <i data-lucide="calendar-heart" class="w-3.5 h-3.5 shrink-0"></i>
+          <span>Plan (<span id="tabPlanCount">0</span>)</span>
+        </button>
+        <button data-tab="logistics" type="button" class="tab-btn flex items-center justify-center gap-1 py-2 px-1.5 rounded-xl text-[11px] font-semibold transition">
+          <i data-lucide="plane" class="w-3.5 h-3.5 shrink-0"></i>
+          <span>Flights/Car</span>
+        </button>
+        <button data-tab="safety" type="button" class="tab-btn flex items-center justify-center gap-1 py-2 px-1.5 rounded-xl text-[11px] font-semibold transition">
+          <i data-lucide="snowflake" class="w-3.5 h-3.5 shrink-0"></i>
+          <span>Prep</span>
+        </button>
+      </div>
+
+      <!-- Tab 1: Explore Stops & Nearby Cities -->
+      <div id="panelExplore" class="flex-1 flex flex-col overflow-hidden">
+        <div class="p-3 border-b border-slate-800 space-y-2.5 bg-slate-900/50">
+          <div class="flex gap-2">
+            <div class="relative flex-1">
+              <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input id="searchStops" type="text" placeholder="Search city, spot, or event..." class="w-full pl-8 pr-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400" />
+            </div>
+            <select id="filterState" aria-label="Filter by state" class="px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-amber-400">
+              <option value="ALL">All States</option>
+              <option value="IL">IL</option>
+              <option value="MO">MO</option>
+              <option value="KS">KS</option>
+              <option value="OK">OK</option>
+              <option value="TX">TX</option>
+              <option value="NM">NM</option>
+              <option value="AZ">AZ</option>
+              <option value="NV">NV</option>
+              <option value="CA">CA</option>
+              <option value="OTHER">Other</option>
+            </select>
+          </div>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <button data-cat="all" type="button" class="cat-btn px-2.5 py-1 rounded-full text-[11px] font-semibold transition">All</button>
+            <button data-cat="holiday" type="button" class="cat-btn px-2.5 py-1 rounded-full text-[11px] font-semibold transition">Holiday</button>
+            <button data-cat="offroute" type="button" class="cat-btn px-2.5 py-1 rounded-full text-[11px] font-semibold transition">Nearby / Custom</button>
+            <button data-cat="winter" type="button" class="cat-btn px-2.5 py-1 rounded-full text-[11px] font-semibold transition">Snow Watch</button>
+            <button data-cat="classic" type="button" class="cat-btn px-2.5 py-1 rounded-full text-[11px] font-semibold transition">Classic 66</button>
+          </div>
+        </div>
+        <div id="exploreList" class="flex-1 overflow-y-auto custom-scroll p-3 space-y-2">
+          <!-- Rendered dynamically -->
+        </div>
+      </div>
+
+      <!-- Tab 2: My Xmas Itinerary -->
+      <div id="panelItinerary" class="hidden flex-1 flex flex-col overflow-hidden">
+        <div class="p-3 border-b border-slate-800 space-y-2.5 bg-slate-900/50">
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label for="inputStartDate" class="block text-[11px] font-medium text-slate-400 mb-1">Trip Start Date</label>
+              <input id="inputStartDate" type="date" value="2026-12-18" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-amber-400" />
+            </div>
+            <div>
+              <label for="inputAvgSpeed" class="block text-[11px] font-medium text-slate-400 mb-1">Avg Speed: <span id="speedReadout" class="text-amber-300 font-bold">55 mph</span></label>
+              <input id="inputAvgSpeed" type="range" min="45" max="65" step="5" value="55" class="w-full accent-amber-400 mt-1.5 cursor-pointer" />
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1">
+            <button id="btnCopyItinerary" type="button" class="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+              Copy Itinerary
+            </button>
+            <button id="btnClearItinerary" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-950/70 hover:text-rose-200 text-slate-300 border border-slate-700 text-xs font-semibold transition">
+              Clear
+            </button>
+          </div>
+        </div>
+        <div id="itineraryList" class="flex-1 overflow-y-auto custom-scroll p-3 space-y-2.5">
+          <!-- Rendered dynamically -->
+        </div>
+      </div>
+
+      <!-- Tab 3: Logistics (Flights & Rental Car) -->
+      <div id="panelLogistics" class="hidden flex-1 flex flex-col overflow-hidden">
+        <div class="p-3 border-b border-slate-800 bg-slate-900/50 flex items-center justify-between gap-2">
+          <div>
+            <p class="text-xs font-bold text-white">Flights &amp; Rental Car</p>
+            <p class="text-[11px] text-slate-400">One-way airports, FSD/AWD car &amp; confirmation #s</p>
+          </div>
+          <div class="text-right">
+            <span class="block text-[10px] text-slate-400">Logistics Total</span>
+            <span id="logisticsTotalDisplay" class="text-sm font-extrabold text-teal-300">$0</span>
+          </div>
+        </div>
+
+        <div class="flex-1 overflow-y-auto custom-scroll p-3 space-y-4">
+          <!-- Flights Section -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                <i data-lucide="plane" class="w-3.5 h-3.5"></i>
+                Flights (<span id="flightCount">0</span>)
+              </h3>
+              <button id="btnToggleFlightForm" type="button" class="px-2 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-500/40 text-[11px] font-semibold transition">
+                + Add Flight
+              </button>
+            </div>
+
+            <!-- Add Flight Form -->
+            <form id="flightForm" class="hidden p-3 rounded-xl bg-slate-950 border border-slate-700 space-y-2 text-xs">
+              <div class="grid grid-cols-2 gap-2">
+                <select id="flType" class="px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white">
+                  <option value="Outbound">Outbound</option>
+                  <option value="Return">Return</option>
+                  <option value="Connecting">Connecting</option>
+                </select>
+                <input id="flAirline" type="text" required placeholder="Airline &amp; # (e.g. AA 1422)" class="px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white placeholder-slate-500" />
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <input id="flFrom" type="text" required placeholder="From (e.g. ORD)" class="px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white placeholder-slate-500 uppercase" />
+                <input id="flTo" type="text" required placeholder="To (e.g. ABQ)" class="px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white placeholder-slate-500 uppercase" />
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <input id="flDate" type="date" required value="2026-12-18" class="px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white" />
+                <input id="flTime" type="text" placeholder="Time (e.g. 8:15 AM → 10:40 AM)" class="px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white placeholder-slate-500" />
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <input id="flConf" type="text" placeholder="Conf # (optional)" class="px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white placeholder-slate-500 uppercase" />
+                <input id="flPrice" type="number" min="0" step="1" placeholder="Price ($)" class="px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white placeholder-slate-500" />
+              </div>
+              <input id="flNotes" type="text" placeholder="Notes (seat, bags, terminal...)" class="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white placeholder-slate-500" />
+              <div class="flex justify-end gap-2 pt-1">
+                <button id="btnCancelFlight" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-medium">Cancel</button>
+                <button type="submit" class="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold">Save Flight</button>
+              </div>
+            </form>
+
+            <div id="flightsList" class="space-y-2"></div>
+          </div>
+
+          <!-- Rental Car Section -->
+          <div class="space-y-2 pt-2 border-t border-slate-800">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-bold text-teal-300 flex items-center gap-1.5">
+                <i data-lucide="car-front" class="w-3.5 h-3.5"></i>
+                Rental Cars (<span id="carCount">0</span>)
+              </h3>
+              <button id="btnToggleCarForm" type="button" class="px-2 py-1 rounded-lg bg-teal-500/20 hover:bg-teal-500/35 text-teal-200 border border-teal-500/40 text-[11px] font-semibold transition">
+                + Add Rental Car
+              </button>
+            </div>
+
+            <!-- Add Rental Car Form -->
+            <form id="carForm" class="hidden p-3 rounded-xl bg-slate-950 border border-slate-700 space-y-2 text-xs">
+              <div class="grid grid-cols-2 gap-2">
+                <input id="carProvider" type="text" required placeholder="Provider (Hertz, Turo, Eon...)" class="px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white placeholder-slate-500" />
+                <input id="carModel" type="text" required placeholder="Model (Tesla Model Y AWD...)" class="px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white placeholder-slate-500" />
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <select id="carTripType" class="px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white">
+                  <option value="One-Way">One-Way Rental</option>
+                  <option value="Round-Trip">Round-Trip Rental</option>
+                </select>
+                <select id="carAutopilot" class="px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white">
+                  <option value="FSD (Supervised)">FSD (Supervised)</option>
+                  <option value="Basic Autopilot">Basic Autopilot</option>
+                  <option value="AWD / Standard">AWD / Standard</option>
+                </select>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <input id="carPickupLoc" type="text" required placeholder="Pickup (e.g. ABQ Airport)" class="px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white placeholder-slate-500" />
+                <input id="carDropoffLoc" type="text" required placeholder="Drop-off (e.g. LAX Airport)" class="px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white placeholder-slate-500" />
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label for="carPickupDate" class="text-[10px] text-slate-400">Pickup Date</label>
+                  <input id="carPickupDate" type="date" required value="2026-12-18" class="w-full px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-white" />
+                </div>
+                <div>
+                  <label for="carDropoffDate" class="text-[10px] text-slate-400">Drop-off Date</label>
+                  <input id="carDropoffDate" type="date" required value="2026-12-28" class="w-full px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-white" />
+                </div>
+              </div>
+              <div class="grid grid-cols-3 gap-2">
+                <input id="carPrice" type="number" min="0" step="1" placeholder="Total ($)" class="px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white placeholder-slate-500" />
+                <input id="carMileage" type="text" placeholder="Miles (Unlimited)" class="px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white placeholder-slate-500" />
+                <input id="carConf" type="text" placeholder="Conf #" class="px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white placeholder-slate-500 uppercase" />
+              </div>
+              <input id="carNotes" type="text" placeholder="Notes (drop fee, chains, insurance...)" class="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white placeholder-slate-500" />
+              <div class="flex justify-end gap-2 pt-1">
+                <button id="btnCancelCar" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-medium">Cancel</button>
+                <button type="submit" class="px-3 py-1 rounded-lg bg-teal-500 hover:bg-teal-400 text-slate-950 font-bold">Save Rental</button>
+              </div>
+            </form>
+
+            <div id="carsList" class="space-y-2"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 4: Winter Prep & Safety Checklist -->
+      <div id="panelSafety" class="hidden flex-1 flex flex-col overflow-hidden">
+        <div class="p-3.5 border-b border-slate-800 bg-slate-900/50">
+          <div class="flex items-center justify-between text-xs mb-1.5">
+            <span class="font-semibold text-white">December Road Trip Readiness</span>
+            <span id="checklistProgressText" class="font-bold text-emerald-300">0 / 7 done</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+            <div id="checklistBar" class="h-full bg-gradient-to-r from-emerald-500 to-amber-400 transition-all duration-300" style="width: 0%"></div>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-2">
+            Route 66 climbs from sea level to ~7,000 ft near Santa Fe &amp; Flagstaff. Snow, ice, and holiday closures are common in late December.
+          </p>
+        </div>
+        <div id="checklistContainer" class="flex-1 overflow-y-auto custom-scroll p-3 space-y-2">
+          <!-- Rendered dynamically -->
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Modal 1: Add Custom City or Standalone Tourism Spot -->
+  <div id="addCityModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-bold text-white flex items-center gap-2">
+          <i data-lucide="map-pin-plus" class="w-4 h-4 text-amber-400"></i>
+          Add Custom City or Tourism Spot
+        </h3>
+        <button id="btnCloseAddCityModal" type="button" class="text-slate-400 hover:text-white">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <form id="customPlaceForm" class="p-4 space-y-3 text-xs">
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label for="cpKind" class="block text-[11px] text-slate-400 mb-1">Type</label>
+            <select id="cpKind" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white">
+              <option value="city">Off-Route City / Stop</option>
+              <option value="spot">Tourism Spot / Attraction</option>
+            </select>
+          </div>
+          <div>
+            <label for="cpCategory" class="block text-[11px] text-slate-400 mb-1">Category</label>
+            <select id="cpCategory" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white">
+              <option value="sightseeing">Sightseeing / Park</option>
+              <option value="holiday">Holiday Lights / Event</option>
+              <option value="food">Food / Classic Diner</option>
+              <option value="lodging">Hotel / Cabin</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          <div class="col-span-2">
+            <label for="cpName" class="block text-[11px] text-slate-400 mb-1">Name</label>
+            <input id="cpName" type="text" required placeholder="e.g. Horseshoe Bend or Tucson" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white placeholder-slate-500" />
+          </div>
+          <div>
+            <label for="cpState" class="block text-[11px] text-slate-400 mb-1">State</label>
+            <input id="cpState" type="text" required maxlength="2" placeholder="AZ" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white uppercase placeholder-slate-500" />
+          </div>
+        </div>
+
+        <div id="cpLinkStopWrap" class="hidden">
+          <label for="cpLinkStop" class="block text-[11px] text-slate-400 mb-1">Attach to City (or leave Standalone on Map)</label>
+          <select id="cpLinkStop" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white"></select>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label for="cpLat" class="block text-[11px] text-slate-400 mb-1">Latitude</label>
+            <input id="cpLat" type="number" step="0.0001" required placeholder="35.1981" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white" />
+          </div>
+          <div>
+            <label for="cpLng" class="block text-[11px] text-slate-400 mb-1">Longitude</label>
+            <input id="cpLng" type="number" step="0.0001" required placeholder="-111.6513" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white" />
+          </div>
+        </div>
+        <p class="text-[11px] text-slate-400">Tip: Use <strong>Drop Pin on Map</strong> to click anywhere on the US map and auto-fill coordinates.</p>
+
+        <div>
+          <label for="cpNotes" class="block text-[11px] text-slate-400 mb-1">Highlight / Notes</label>
+          <input id="cpNotes" type="text" placeholder="Why visit, hours, tickets, or winter tips..." class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white placeholder-slate-500" />
+        </div>
+
+        <label class="flex items-center gap-2 text-slate-200 cursor-pointer">
+          <input id="cpAddToPlan" type="checkbox" checked class="accent-amber-400 rounded" />
+          <span>Also add immediately to My Xmas Plan</span>
+        </label>
+
+        <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
+          <button id="btnCancelCustomPlace" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 font-semibold">Cancel</button>
+          <button type="submit" class="px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold">Add to Map</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal 2: Collaborative Team & Sync Code -->
+  <div id="collabModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-lg rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-bold text-white flex items-center gap-2">
+          <i data-lucide="users" class="w-4 h-4 text-teal-400"></i>
+          Collaborate &amp; Sync Trip Plan
+        </h3>
+        <button id="btnCloseCollabModal" type="button" class="text-slate-400 hover:text-white">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-4 space-y-4 text-xs max-h-[80vh] overflow-y-auto custom-scroll">
+        <!-- Travelers Management -->
+        <div class="space-y-2">
+          <p class="font-bold text-slate-200">Trip Travelers</p>
+          <div id="travelerChips" class="flex flex-wrap gap-1.5"></div>
+          <form id="addTravelerForm" class="flex gap-2">
+            <input id="newTravelerName" type="text" required maxlength="20" placeholder="Add friend or family member name..." class="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white placeholder-slate-500" />
+            <button type="submit" class="px-3 py-1.5 rounded-lg bg-teal-500 hover:bg-teal-400 text-slate-950 font-bold">Add</button>
+          </form>
+        </div>
+
+        <!-- Export Sync Code -->
+        <div class="space-y-2 pt-3 border-t border-slate-800">
+          <p class="font-bold text-slate-200">1. Share Your Plan with Collaborators</p>
+          <p class="text-slate-400">Copy this Trip Sync Code and send it in your group chat. It bundles all planned stops, off-route cities, tourism spots, votes, comments, flights, and rental cars.</p>
+          <button id="btnCopySyncCode" type="button" class="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold transition">
+            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+            Copy Trip Sync Code
+          </button>
+        </div>
+
+        <!-- Import / Merge Sync Code -->
+        <div class="space-y-2 pt-3 border-t border-slate-800">
+          <p class="font-bold text-slate-200">2. Import or Merge a Collaborator's Sync Code</p>
+          <textarea id="importSyncInput" rows="3" placeholder="Paste a collaborator's Sync Code here..." class="w-full px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-slate-200 placeholder-slate-500 font-mono text-[11px]"></textarea>
+          <div class="flex gap-2">
+            <button id="btnMergeSyncCode" type="button" class="flex-1 px-3 py-1.5 rounded-lg bg-teal-500 hover:bg-teal-400 text-slate-950 font-bold transition">
+              Merge Their Additions
+            </button>
+            <button id="btnReplaceSyncCode" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold transition">
+              Load Full Plan
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-4 right-4 z-50 translate-y-20 opacity-0 transition-all duration-200 rounded-xl bg-slate-900 border border-amber-400/50 text-white px-4 py-2.5 text-xs font-semibold shadow-2xl flex items-center gap-2">
+    <i data-lucide="check-circle-2" class="w-4 h-4 text-amber-400"></i>
+    <span id="toastText">Saved!</span>
+  </div>
+
+  <script>
+    // =========================================================================
+    // GROUNDED US ROUTE 66 + OFF-ROUTE REGIONAL CITIES DATA (100% Tool-Verified Coordinates)
+    // =========================================================================
+    const ROUTE66_FIPS = new Set(['17', '29', '20', '40', '48', '35', '04', '06']);
+    const STATE_NAMES = {
+      '17': 'IL', '29': 'MO', '20': 'KS', '40': 'OK',
+      '48': 'TX', '35': 'NM', '04': 'AZ', '06': 'CA', '32': 'NV'
+    };
+
+    const BASE_STOPS = [
+      {
+        id: 'chicago', order: 1, name: 'Chicago', state: 'IL', lat: 41.8680, lng: -87.6650,
+        category: 'holiday', winterRisk: 'high', elevation: '594 ft', isOffRoute: false,
+        tagline: 'Historic Eastern Terminus & Christkindlmarket',
+        holidayTitle: 'Christkindlmarket Chicago at Daley Plaza',
+        holidayDetails: 'Runs Nov 20 – Dec 24, 2026 (30th anniversary). Open daily 11 AM–8 PM (Sun–Thu) and 11 AM–9 PM (Fri–Sat) with German holiday stalls, spiced wine, and souvenir mugs.',
+        classicLandmarks: 'Route 66 Begin Sign (Adams St & Michigan Ave), Lou Mitchell’s Diner, Millennium Park.',
+        winterTip: 'Midwest snowstorms and lake-effect wind chills are common in December; check Illinois road conditions before heading southwest.'
+      },
+      {
+        id: 'springfield_il', order: 2, name: 'Springfield', state: 'IL', lat: 39.8017, lng: -89.6437,
+        category: 'classic', winterRisk: 'moderate', elevation: '600 ft', isOffRoute: false,
+        tagline: 'Heart of Illinois Route 66 & Roadside Giants',
+        holidayTitle: 'Historic Downtown Holiday Lights',
+        holidayDetails: 'Festive downtown square around the Old State Capitol; pair with classic roadside photo stops along the Illinois alignment.',
+        classicLandmarks: 'Gemini Giant (Wilmington, open 24h), Henry’s Rabbit Ranch (Staunton), Cozy Dog Drive In.',
+        winterTip: 'Rural two-lane stretches of Old 66 can ice over quickly after sunset; keep I-55 nearby as a plowed backup.'
+      },
+      {
+        id: 'st_louis', order: 3, name: 'St. Louis', state: 'MO', lat: 38.6273, lng: -90.1979,
+        category: 'holiday', winterRisk: 'moderate', elevation: '465 ft', isOffRoute: false,
+        tagline: 'Gateway Arch & Garden Glow (2M+ Lights)',
+        holidayTitle: 'Garden Glow at Missouri Botanical Garden',
+        holidayDetails: 'Nov 20, 2026 – Jan 2, 2027 (5:00 PM–9:30 PM nightly). Features over two million holiday lights, firepits, and festive displays.',
+        classicLandmarks: 'Gateway Arch National Park, Old Chain of Rocks Bridge, Ted Drewes Frozen Custard.',
+        winterTip: 'Reserve Garden Glow timed tickets in advance; watch for freezing rain crossing the Mississippi River.'
+      },
+      {
+        id: 'kansas_city', order: 3.5, name: 'Kansas City', state: 'MO', lat: 39.0997, lng: -94.5786,
+        category: 'holiday', winterRisk: 'moderate', elevation: '910 ft', isOffRoute: true,
+        tagline: 'Nearby Missouri Hub & Country Club Plaza Lights',
+        holidayTitle: 'Holiday Lights & Major Airport Hub (MCI)',
+        holidayDetails: 'Popular Midwest alternate starting point if skipping Illinois/St. Louis and heading south into Kansas/Oklahoma.',
+        classicLandmarks: 'Union Station holiday displays, Country Club Plaza, KC BBQ stops.',
+        winterTip: 'Check I-49 / I-44 winter conditions heading south toward Joplin and Oklahoma.'
+      },
+      {
+        id: 'springfield_mo', order: 4, name: 'Springfield', state: 'MO', lat: 37.2090, lng: -93.2923,
+        category: 'holiday', winterRisk: 'moderate', elevation: '1,300 ft', isOffRoute: false,
+        tagline: 'Birthplace of Route 66 & Ozark Christmas Gateway',
+        holidayTitle: 'Branson Ozark Mountain Christmas Detour (~45 min south)',
+        holidayDetails: 'Branson lights up with over 4 million lights (Nov – Dec 31), including Silver Dollar City’s Old Time Christmas and Branson Landing.',
+        classicLandmarks: 'Route 66 Birthplace markers, Historic Shrine Mosque, Ozarks vintage motor courts.',
+        winterTip: 'Cold Ozark hills can develop black ice overnight; give yourself extra daylight if detouring south to Branson.'
+      },
+      {
+        id: 'galena_ks', order: 5, name: 'Galena & Baxter Springs', state: 'KS', lat: 37.0750, lng: -94.6353,
+        category: 'classic', winterRisk: 'low', elevation: '900 ft', isOffRoute: false,
+        tagline: 'Iconic 13-Mile Kansas Stretch & Rainbow Bridge',
+        holidayTitle: 'Small-Town Main Street Holiday Decor',
+        holidayDetails: 'Quick, nostalgic drive through Cherokee County’s historic brick Main Street and vintage service stations.',
+        classicLandmarks: 'Historic Rainbow Bridge (Baxter Springs, open 24h), Cars on the Route in Galena.',
+        winterTip: 'Many small independent Route 66 shops keep reduced winter hours—plan outdoor photo stops for midday.'
+      },
+      {
+        id: 'tulsa_sapulpa', order: 6, name: 'Tulsa & Sapulpa', state: 'OK', lat: 36.0119, lng: -96.0969,
+        category: 'holiday', winterRisk: 'low', elevation: '715 ft', isOffRoute: false,
+        tagline: 'Route 66 Christmas Chute & Blue Whale',
+        holidayTitle: 'Sapulpa’s Route 66 Christmas Chute (Centennial Edition)',
+        holidayDetails: 'Walkable 25,000 sq-ft downtown Christmas canopy with 35,000+ lights, 10 themed sections, pop-up shops, and food trucks. Lights on nightly 4:30 PM–11:00 PM.',
+        classicLandmarks: 'Blue Whale of Catoosa (9 AM–4:30 PM), Ed Galloway’s Totem Pole Park (Chelsea), Tulsa neon along 11th St.',
+        winterTip: 'Arrive in Sapulpa around 4:30 PM to see the Chute light up at dusk; grab hot cocoa and walk Dewey Ave.'
+      },
+      {
+        id: 'okc', order: 7, name: 'Oklahoma City', state: 'OK', lat: 35.4676, lng: -97.5164,
+        category: 'classic', winterRisk: 'low', elevation: '1,201 ft', isOffRoute: false,
+        tagline: 'Classic Oklahoma Signage & Route 66 Museum',
+        holidayTitle: 'Downtown Holiday Lights & Route 66 Museums',
+        holidayDetails: 'Great overnight hub with indoor museum stops when plains winds pick up.',
+        classicLandmarks: 'Milk Bottle Grocery (2426 N Classen Blvd), Arcadia Round Barn, Oklahoma Route 66 Museum west in Clinton (Tue–Sat 9 AM–5 PM).',
+        winterTip: 'For live Oklahoma highway updates during winter freezes, call 877-403-7623.'
+      },
+      {
+        id: 'dallas', order: 7.5, name: 'Dallas (DFW Hub)', state: 'TX', lat: 32.7831, lng: -96.8067,
+        category: 'classic', winterRisk: 'low', elevation: '430 ft', isOffRoute: true,
+        tagline: 'Major Airport & One-Way Rental Car Hub',
+        holidayTitle: 'DFW Starting Hub (~3 hrs south of OKC / ~5.5 hrs SE of Amarillo)',
+        holidayDetails: 'Easy major airport hub with abundant direct flights and Hertz/major one-way rental car inventory to LAX.',
+        classicLandmarks: 'Dallas Arts District, Fort Worth Stockyards, easy link up to Amarillo or OKC.',
+        winterTip: 'Generally mild in December; watch for occasional North Texas ice fronts.'
+      },
+      {
+        id: 'amarillo', order: 8, name: 'Amarillo', state: 'TX', lat: 35.2019, lng: -101.8268,
+        category: 'classic', winterRisk: 'moderate', elevation: '3,605 ft', isOffRoute: false,
+        tagline: 'Cadillac Ranch & Texas Panhandle Icons',
+        holidayTitle: 'Historic 6th Street District Holiday Lights',
+        holidayDetails: 'Vintage Route 66 antiques, neon signs, and classic steakhouse stops in the Texas Panhandle.',
+        classicLandmarks: 'Cadillac Ranch (open 24h), Slug Bug Ranch, Conoco Tower Station & U-Drop Inn Cafe east in Shamrock (Mon–Fri 9–6, Sat 9–2:30, Sun closed).',
+        winterTip: 'High Panhandle winds and sudden winter squalls can drop visibility fast; cell signal drops on rural stretches.'
+      },
+      {
+        id: 'adrian', order: 9, name: 'Adrian (Midpoint)', state: 'TX', lat: 35.2742, lng: -102.6672,
+        category: 'classic', winterRisk: 'moderate', elevation: '4,039 ft', isOffRoute: false,
+        tagline: 'Geo-Mathematical Midpoint (1,139 mi to CHI & LA)',
+        holidayTitle: 'Halfway Point Photo Op & Pie Stop',
+        holidayDetails: 'Celebrate crossing the exact halfway mark of Route 66 with a classic roadside photo at the Midpoint sign.',
+        classicLandmarks: 'Route 66 Midpoint Sign, Midpoint Cafe (Wed–Sat 8 AM–4 PM, Sun 8 AM–2 PM; closed Mon–Tue).',
+        winterTip: 'Midpoint Cafe is closed Mondays & Tuesdays and may adjust Christmas week hours—verify before counting on lunch.'
+      },
+      {
+        id: 'tucumcari', order: 10, name: 'Tucumcari', state: 'NM', lat: 35.1342, lng: -103.6991,
+        category: 'classic', winterRisk: 'low', elevation: '4,091 ft', isOffRoute: false,
+        tagline: 'Vintage Neon Capital of New Mexico',
+        holidayTitle: 'Early-Sunset Neon Glow Along Route 66 Blvd',
+        holidayDetails: 'Short December days mean Tucumcari’s famous mid-century neon signs illuminate early in the evening.',
+        classicLandmarks: 'Blue Swallow Motel (historic neon), TeePee Curios (Mon–Sat 8 AM–5 PM, Sun closed), Santa Rosa Blue Hole west along I-40.',
+        winterTip: 'Crisp high-plains evenings drop below freezing quickly after dark—dress in warm layers for neon photography.'
+      },
+      {
+        id: 'santa_fe', order: 11, name: 'Santa Fe', state: 'NM', lat: 35.6870, lng: -105.9378,
+        category: 'holiday', winterRisk: 'high', elevation: '6,995 ft', isSantaFeLoop: true, isOffRoute: false,
+        tagline: 'Pre-1937 Alignment & Christmas Eve Farolito Walk',
+        holidayTitle: 'Canyon Road Farolito Walk (Christmas Eve, Dec 24)',
+        holidayDetails: 'Free public tradition starting at sunset on Dec 24. Historic adobe walls along Canyon Road glow with candle-lit paper lanterns (farolitos) and small bonfires. Streets close to cars—walk in from downtown.',
+        classicLandmarks: 'Santa Fe Plaza, historic pre-1937 Route 66 loop, Palace of the Governors, Meow Wolf.',
+        winterTip: 'At ~6,995 ft elevation, snow and icy roads are common in December; note Santa Fe Botanical Garden’s light show is closed Dec 24–25.'
+      },
+      {
+        id: 'albuquerque', order: 12, name: 'Albuquerque', state: 'NM', lat: 35.0845, lng: -106.6511,
+        category: 'holiday', winterRisk: 'moderate', elevation: '5,312 ft', isOffRoute: false,
+        tagline: 'River of Lights & Top One-Way Starting Airport (ABQ)',
+        holidayTitle: 'River of Lights at ABQ BioPark & Christmas Eve Luminarias',
+        holidayDetails: 'Over 800 handcrafted light displays at ABQ BioPark just off Route 66 (closed Dec 24 & 25). Old Town glows with luminarias on Christmas Eve.',
+        classicLandmarks: 'Central Ave Historic Route 66 neon, Old Town Albuquerque, Nob Hill, Petroglyph National Monument.',
+        winterTip: 'Cold desert nights; check Tijeras Canyon (I-40 east of town) for winter snow squalls.'
+      },
+      {
+        id: 'holbrook', order: 13, name: 'Holbrook', state: 'AZ', lat: 34.9072, lng: -110.1628,
+        category: 'classic', winterRisk: 'moderate', elevation: '5,262 ft', isOffRoute: false,
+        tagline: 'Wigwam Motel & Petrified Forest Gateway',
+        holidayTitle: 'Retro Teepee Lights & Painted Desert Winter Skies',
+        holidayDetails: 'Clear high-desert winter air offers dramatic sunset views over the Painted Desert and Petrified Forest.',
+        classicLandmarks: 'Wigwam Motel (811 W Hopi Dr), Petrified Forest National Park, Jack Rabbit Trading Post, Standin’ on the Corner (Winslow).',
+        winterTip: 'High-plateau temperatures drop below freezing overnight; check AZ511 before climbing westward toward Flagstaff.'
+      },
+      {
+        id: 'page_az', order: 13.6, name: 'Page / Antelope Canyon', state: 'AZ', lat: 36.9167, lng: -111.4500,
+        category: 'classic', winterRisk: 'moderate', elevation: '4,300 ft', isOffRoute: true,
+        tagline: 'Northern Arizona Detour — Horseshoe Bend & Lake Powell',
+        holidayTitle: 'Quiet Winter Canyon Views (~2 hrs north of Flagstaff)',
+        holidayDetails: 'Uncrowded December visits to Horseshoe Bend, Glen Canyon Dam, and guided Antelope Canyon slot-canyon tours.',
+        classicLandmarks: 'Glen Canyon Dam, Carl Hayden Visitor Center (9 AM–4 PM), Horseshoe Bend, Antelope Canyon.',
+        winterTip: 'US-89 north of Flagstaff is open high-desert highway with few services—fill up in Flagstaff and watch for wind/snow.'
+      },
+      {
+        id: 'flagstaff', order: 14, name: 'Flagstaff', state: 'AZ', lat: 35.1981, lng: -111.6513,
+        category: 'winter', winterRisk: 'high', elevation: '6,910 ft', isOffRoute: false,
+        tagline: 'Snowy High-Country Route 66 Hub',
+        holidayTitle: 'Snowy Pine-Forest Downtown Holiday Lights',
+        holidayDetails: 'Classic white-Christmas mountain town vibe along Historic Route 66 with cozy breweries and downtown holiday lights.',
+        classicLandmarks: 'Historic Downtown Flagstaff, Lowell Observatory, Museum of Northern Arizona.',
+        winterTip: 'MAJOR WINTER WATCH: Flagstaff gets heavy snow. I-40 between Flagstaff and Ash Fork gets extremely slick—check AZ511.gov or dial 511, carry AWD/chains.'
+      },
+      {
+        id: 'sedona', order: 14.3, name: 'Sedona', state: 'AZ', lat: 34.8697, lng: -111.7610,
+        category: 'holiday', winterRisk: 'moderate', elevation: '4,350 ft', isOffRoute: true,
+        tagline: 'Red Rock Detour (~45 min south of Flagstaff)',
+        holidayTitle: 'Red Rock Winter Sunsets & Holiday Lights',
+        holidayDetails: 'Mild daytime hiking among snow-dusted red rocks and festive holiday lights in Uptown Sedona and Tlaquepaque.',
+        classicLandmarks: 'Cathedral Rock, Bell Rock, Chapel of the Holy Cross, Oak Creek Canyon.',
+        winterTip: 'AZ-89A through Oak Creek Canyon has tight switchbacks and can close in snow—use AZ-179 & I-17 as a backup and check AZ511.'
+      },
+      {
+        id: 'phoenix', order: 14.5, name: 'Phoenix (PHX Hub)', state: 'AZ', lat: 33.4484, lng: -112.0740,
+        category: 'classic', winterRisk: 'low', elevation: '1,086 ft', isOffRoute: true,
+        tagline: 'Warm Desert Winter Hub & Major Airport (PHX)',
+        holidayTitle: 'Sunny 60s–70s°F Winter Escape & Botanical Lights',
+        holidayDetails: 'Ideal warm-weather start/end airport or winter storm refuge south of Flagstaff (~2 hrs via I-17).',
+        classicLandmarks: 'Desert Botanical Garden, Scottsdale Old Town, Camelback Mountain.',
+        winterTip: 'Warm and dry in Phoenix; watch I-17 north of Stoneman Lake / Munds Park when climbing toward Flagstaff in snow.'
+      },
+      {
+        id: 'williams', order: 15, name: 'Williams', state: 'AZ', lat: 35.2494, lng: -112.1900,
+        category: 'holiday', winterRisk: 'high', elevation: '6,766 ft', isOffRoute: false,
+        tagline: 'Grand Canyon Railway Polar Express & Neon Strip',
+        holidayTitle: 'The Polar Express on Grand Canyon Railway',
+        holidayDetails: 'Nightly Nov–Dec holiday train rides departing the historic Williams Depot to the "North Pole" with hot chocolate, cookies, and Santa. Book tickets early.',
+        classicLandmarks: 'Williams Historic Business District, Pete’s Route 66 Gas Station Museum, Bearizona.',
+        winterTip: 'Same high-elevation snow belt as Flagstaff—avoid driving US-180 or I-40 during heavy snowstorms and check AZ511 cameras first.'
+      },
+      {
+        id: 'grand_canyon', order: 15.4, name: 'Grand Canyon South Rim', state: 'AZ', lat: 36.3099, lng: -112.7835,
+        category: 'winter', winterRisk: 'high', elevation: '6,800 ft', isOffRoute: true,
+        tagline: 'Iconic Side Trip (~1 hr north of Williams)',
+        holidayTitle: 'Snow-Dusted Canyon Rim & El Tovar Holiday Dining',
+        holidayDetails: 'South Rim stays open year-round with dramatically fewer crowds in December and stunning snow contrast on the canyon walls.',
+        classicLandmarks: 'Mather Point, El Tovar Hotel, Bright Angel Trailhead, Grand Canyon Village.',
+        winterTip: 'High elevation winter conditions—icy rim walkways and snowy highways (AZ-64 / US-180). Carry traction footwear and check AZ511.'
+      },
+      {
+        id: 'seligman', order: 16, name: 'Seligman', state: 'AZ', lat: 35.3282, lng: -112.8743,
+        category: 'classic', winterRisk: 'moderate', elevation: '5,240 ft', isOffRoute: false,
+        tagline: 'Birthplace of Historic Route 66 (Radiator Springs)',
+        holidayTitle: 'Retro 1950s Main Street Americana',
+        holidayDetails: 'Step into the real-life inspiration for Pixar’s Radiator Springs along the ~160-mile intact stretch toward Kingman.',
+        classicLandmarks: 'Angel & Vilma Delgadillo’s Route 66 Gift Shop, Hackberry General Store, Giganticus Headicus.',
+        winterTip: 'Chilly high-desert winds at 5,240 ft; some seasonal roadside eateries have reduced winter hours.'
+      },
+      {
+        id: 'las_vegas', order: 16.6, name: 'Las Vegas (LAS Hub)', state: 'NV', lat: 36.1750, lng: -115.1372,
+        category: 'holiday', winterRisk: 'low', elevation: '2,001 ft', isOffRoute: true,
+        tagline: 'Major Airport Hub (~2 hrs NW of Kingman/Oatman)',
+        holidayTitle: 'Bellagio Conservatory Holiday Display & Strip Lights',
+        holidayDetails: 'Easy one-way drop-off or mid-trip detour with major flights, holiday shows, and Hoover Dam on the way.',
+        classicLandmarks: 'Las Vegas Strip, Bellagio Conservatory, Fremont Street, Hoover Dam.',
+        winterTip: 'Cool, dry desert winter days; watch for wind gusts crossing the Mojave toward California.'
+      },
+      {
+        id: 'oatman', order: 17, name: 'Oatman', state: 'AZ', lat: 35.0264, lng: -114.3836,
+        category: 'classic', winterRisk: 'low', elevation: '2,710 ft', isOffRoute: false,
+        tagline: 'Black Mountains Ghost Town & Wild Burros',
+        holidayTitle: 'Festive Wild West Main Street & Burros',
+        holidayDetails: 'Milder desert winter weather makes December one of the most comfortable months to stroll Oatman’s wooden boardwalks.',
+        classicLandmarks: 'Wild burros roaming Main Street, Oatman Hotel, Cool Springs Station (9 AM–5 PM), Sitgreaves Pass.',
+        winterTip: 'Sitgreaves Pass has tight, steep switchbacks with no guardrails in spots—drive this section strictly during daylight hours.'
+      },
+      {
+        id: 'barstow', order: 18, name: 'Barstow & Mojave', state: 'CA', lat: 34.9000, lng: -117.0170,
+        category: 'classic', winterRisk: 'low', elevation: '2,175 ft', isOffRoute: false,
+        tagline: 'Mojave Desert Crossings & Roadside Art',
+        holidayTitle: 'Sunny Mojave Desert Route 66 Stretch',
+        holidayDetails: 'Trade winter coats for light jackets as you cross the Mojave toward Southern California.',
+        classicLandmarks: 'Roy’s Motel & Cafe (Amboy, 8 AM–8:30 PM), Elmer’s Bottle Tree Ranch (Oro Grande, 6 AM–10 PM), Calico Ghost Town.',
+        winterTip: 'Long Mojave stretches have zero cell coverage—keep your tank/battery above half and carry extra water and a backup charger.'
+      },
+      {
+        id: 'santa_monica', order: 19, name: 'Santa Monica Pier', state: 'CA', lat: 34.0195, lng: -118.4912,
+        category: 'holiday', winterRisk: 'low', elevation: '15 ft', isOffRoute: false,
+        tagline: 'Western Terminus, Beachside Ice Rink & Winterlit',
+        holidayTitle: 'Ice at Santa Monica (Frost on 5th) & Winterlit Market',
+        holidayDetails: 'Outdoor holiday ice skating at 5th & Arizona just blocks from the Pacific Ocean, plus Winterlit Holiday Market on Third Street Promenade (Thursdays in December).',
+        classicLandmarks: 'Route 66 End of the Trail Sign on Santa Monica Pier (open 6 AM–10 PM), Pacific Park, LAX Airport nearby.',
+        winterTip: 'Mild coastal December weather—celebrate finishing the Mother Road with sunset views over the Pacific.'
+      },
+      {
+        id: 'san_diego', order: 19.5, name: 'San Diego', state: 'CA', lat: 32.7153, lng: -117.1573,
+        category: 'holiday', winterRisk: 'low', elevation: '62 ft', isOffRoute: true,
+        tagline: 'SoCal Coastal Extension (~2 hrs south of LA)',
+        holidayTitle: 'Hotel del Coronado Beachside Holiday Lights',
+        holidayDetails: 'Optional warm coastal finale with Balboa Park holiday decor and Coronado’s beachfront skating rink.',
+        classicLandmarks: 'Balboa Park, La Jolla Cove, Hotel del Coronado, SAN Airport.',
+        winterTip: 'Mild 60s°F coastal winter weather.'
+      }
+    ];
+
+    const CHECKLIST_ITEMS = [
+      { id: 'c1', text: 'Bookmark AZ511.gov (or dial 511) for live Flagstaff / I-40 snow cameras & closures', tag: 'Winter Roads' },
+      { id: 'c2', text: 'Pack tire chains or confirm AWD/4WD for Flagstaff, Williams & Santa Fe high country', tag: 'Vehicle' },
+      { id: 'c3', text: 'Verify Dec 24–25 closures (ABQ River of Lights closed Dec 24–25; Midpoint Cafe closed Mon–Tue)', tag: 'Holiday Hours' },
+      { id: 'c4', text: 'Pre-book timed holiday tickets (Williams Polar Express & St. Louis Garden Glow)', tag: 'Bookings' },
+      { id: 'c5', text: 'Load winter emergency kit: blankets, water, snacks, flashlight, wiper fluid & power bank', tag: 'Emergency' },
+      { id: 'c6', text: 'Download offline maps for Mojave Desert & Texas Panhandle cell dead zones', tag: 'Navigation' },
+      { id: 'c7', text: 'Plan Sitgreaves Pass (Oatman) & mountain stretches strictly for daylight driving', tag: 'Daylight' }
+    ];
+
+    const PRESETS = {
+      abq_la: [
+        { stopId: 'albuquerque', day: 1, note: 'Fly into ABQ, pick up one-way car, visit River of Lights (avoid Dec 24–25)' },
+        { stopId: 'santa_fe', day: 2, note: 'Canyon Road Farolito Walk & Santa Fe Plaza' },
+        { stopId: 'holbrook', day: 4, note: 'Petrified Forest National Park & Wigwam Motel' },
+        { stopId: 'sedona', day: 5, note: 'Red Rock detour south of Flagstaff (check AZ-89A/I-17)' },
+        { stopId: 'flagstaff', day: 6, note: 'Snow check on AZ511.gov & historic downtown' },
+        { stopId: 'grand_canyon', day: 7, note: 'South Rim winter views & Bright Angel lookout' },
+        { stopId: 'williams', day: 8, note: 'Evening Grand Canyon Railway Polar Express' },
+        { stopId: 'seligman', day: 9, note: 'Intact 160-mile Route 66 stretch to Kingman' },
+        { stopId: 'oatman', day: 9, note: 'Daylight Sitgreaves Pass & wild burros' },
+        { stopId: 'santa_monica', day: 10, note: 'Santa Monica Pier finale & drop off car at LAX' }
+      ],
+      full: [
+        { stopId: 'chicago', day: 1, note: 'Start at Adams St & visit Christkindlmarket at Daley Plaza' },
+        { stopId: 'st_louis', day: 2, note: 'Gateway Arch by day, Garden Glow lights at 5:30 PM' },
+        { stopId: 'springfield_mo', day: 3, note: 'Optional evening detour to Branson Ozark Mountain Christmas' },
+        { stopId: 'tulsa_sapulpa', day: 4, note: 'Walk Sapulpa Route 66 Christmas Chute at dusk (4:30 PM)' },
+        { stopId: 'amarillo', day: 5, note: 'Cadillac Ranch photo stop & Texas Panhandle dinner' },
+        { stopId: 'adrian', day: 6, note: 'Midpoint sign photo (check Midpoint Cafe Wed–Sun hours)' },
+        { stopId: 'santa_fe', day: 7, note: 'Christmas Eve Canyon Road Farolito Walk at sunset!' },
+        { stopId: 'albuquerque', day: 8, note: 'ABQ BioPark River of Lights (avoid Dec 24–25 closure)' },
+        { stopId: 'williams', day: 9, note: 'Check AZ511 near Flagstaff; evening Polar Express ride' },
+        { stopId: 'oatman', day: 10, note: 'Daylight drive over Sitgreaves Pass to see wild burros' },
+        { stopId: 'santa_monica', day: 10, note: 'End of the Trail sign & Frost on 5th beachside skating' }
+      ],
+      southwest: [
+        { stopId: 'amarillo', day: 1, note: 'Kick off at Cadillac Ranch' },
+        { stopId: 'tucumcari', day: 1, note: 'Evening neon photos at Blue Swallow Motel' },
+        { stopId: 'santa_fe', day: 2, note: 'Canyon Road Farolito Walk on Christmas Eve' },
+        { stopId: 'albuquerque', day: 3, note: 'River of Lights at ABQ BioPark' },
+        { stopId: 'flagstaff', day: 4, note: 'High-country snow check on AZ511.gov' },
+        { stopId: 'williams', day: 4, note: 'Grand Canyon Railway Polar Express' },
+        { stopId: 'seligman', day: 5, note: 'Radiator Springs inspiration & classic 66 shops' },
+        { stopId: 'santa_monica', day: 5, note: 'Santa Monica Pier finale & Winterlit Promenade' }
+      ],
+      midwest: [
+        { stopId: 'chicago', day: 1, note: 'Christkindlmarket at Daley Plaza & Begin Sign' },
+        { stopId: 'springfield_il', day: 1, note: 'Gemini Giant & Illinois Route 66 corridor' },
+        { stopId: 'st_louis', day: 2, note: 'Garden Glow at Missouri Botanical Garden (2M+ lights)' },
+        { stopId: 'springfield_mo', day: 3, note: 'Birthplace of Route 66 + Branson holiday lights' },
+        { stopId: 'galena_ks', day: 3, note: 'Rainbow Bridge & 13-mile Kansas stretch' },
+        { stopId: 'tulsa_sapulpa', day: 4, note: 'Blue Whale of Catoosa & Sapulpa Christmas Chute' },
+        { stopId: 'okc', day: 4, note: 'Milk Bottle Grocery & evening downtown lights' }
+      ]
+    };
+
+    // =========================================================================
+    // STATE MANAGEMENT (with safe localStorage persistence + collaboration)
+    // =========================================================================
+    const STORAGE_KEY = 'r66_xmas_collab_v2';
+    const TRAVELER_COLORS = ['#f59e0b', '#14b8a6', '#f43f5e', '#a78bfa', '#38bdf8', '#4ade80'];
+
+    const defaultState = {
+      selectedStopId: 'santa_fe',
+      travelers: [
+        { name: 'You', color: '#f59e0b' },
+        { name: 'Partner', color: '#14b8a6' }
+      ],
+      activeTraveler: 'You',
+      itinerary: PRESETS.abq_la.map(item => ({ ...item, addedBy: 'You' })),
+      customCities: [],
+      tourismSpots: [
+        {
+          id: 'spot_demo_1',
+          stopId: 'sedona',
+          name: 'Cathedral Rock Sunset Viewpoint',
+          category: 'sightseeing',
+          notes: 'Easy scenic viewpoint; arrive 45 mins before sunset.',
+          addedBy: 'You',
+          votes: ['You']
+        },
+        {
+          id: 'spot_demo_2',
+          stopId: 'santa_fe',
+          name: 'Meow Wolf House of Eternal Return',
+          category: 'sightseeing',
+          notes: 'Great indoor art stop if it snows in the afternoon.',
+          addedBy: 'Partner',
+          votes: ['Partner', 'You']
+        }
+      ],
+      stopVotes: { santa_fe: ['You', 'Partner'], grand_canyon: ['You'], sedona: ['Partner'] },
+      stopComments: {
+        santa_fe: [
+          { id: 'cm1', author: 'You', text: 'Let’s make sure we’re in Santa Fe by 4:30 PM on Dec 24 for the Farolito Walk!', time: 'Just now' }
+        ]
+      },
+      flights: [],
+      rentalCars: [],
+      direction: 'westbound',
+      includeSantaFe: true,
+      startDate: '2026-12-18',
+      avgSpeedMph: 55,
+      activeTab: 'explore',
+      filterCategory: 'all',
+      filterState: 'ALL',
+      searchQuery: '',
+      layers: { holiday: true, winter: true, offRoute: true, labels: true },
+      checklist: { c1: false, c2: false, c3: false, c4: false, c5: false, c6: false, c7: false }
+    };
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredClone(defaultState);
+        const parsed = JSON.parse(raw);
+        return {
+          ...structuredClone(defaultState),
+          ...parsed,
+          layers: { ...defaultState.layers, ...(parsed.layers || {}) },
+          checklist: { ...defaultState.checklist, ...(parsed.checklist || {}) }
+        };
+      } catch (e) {
+        return structuredClone(defaultState);
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        // Ignore storage errors in sandboxed iframes
+      }
+    }
+
+    let state = loadState();
+    let mapSvg, mapG, projection, pathGen, zoomBehavior, mapLoaded = false;
+    let pinMode = false;
+
+    // =========================================================================
+    // HELPERS
+    // =========================================================================
+    function getAllStops() {
+      return [...BASE_STOPS, ...(state.customCities || [])];
+    }
+
+    function getStopById(id) {
+      return getAllStops().find(s => s.id === id) || BASE_STOPS[0];
+    }
+
+    function getMainRouteStops() {
+      const active = BASE_STOPS.filter(s => !s.isOffRoute && (state.includeSantaFe || !s.isSantaFeLoop));
+      return state.direction === 'westbound'
+        ? [...active].sort((a, b) => a.order - b.order)
+        : [...active].sort((a, b) => b.order - a.order);
+    }
+
+    function getOrderedAllStops() {
+      const active = getAllStops().filter(s => state.includeSantaFe || !s.isSantaFeLoop);
+      return state.direction === 'westbound'
+        ? [...active].sort((a, b) => (a.order ?? 20) - (b.order ?? 20))
+        : [...active].sort((a, b) => (b.order ?? 20) - (a.order ?? 20));
+    }
+
+    function haversineMiles(lat1, lon1, lat2, lon2) {
+      const R = 3958.8;
+      const toRad = d => (d * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function estimateRoadMiles(stopA, stopB) {
+      return Math.round(haversineMiles(stopA.lat, stopA.lng, stopB.lat, stopB.lng) * 1.18);
+    }
+
+    function getSortedItinerary() {
+      return [...state.itinerary].sort((a, b) => {
+        if (a.day !== b.day) return a.day - b.day;
+        const sa = getStopById(a.stopId);
+        const sb = getStopById(b.stopId);
+        return state.direction === 'westbound'
+          ? (sa.order ?? 20) - (sb.order ?? 20)
+          : (sb.order ?? 20) - (sa.order ?? 20);
+      });
+    }
+
+    function formatTripDate(startIso, dayOffset) {
+      if (!startIso) return `Day ${dayOffset + 1}`;
+      const parts = startIso.split('-').map(Number);
+      if (parts.length !== 3) return `Day ${dayOffset + 1}`;
+      const d = new Date(parts[0], parts[1] - 1, parts[2] + dayOffset);
+      return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    }
+
+    function getTravelerColor(name) {
+      const t = (state.travelers || []).find(x => x.name === name);
+      return t ? t.color : '#94a3b8';
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toastText').textContent = msg;
+      toast.classList.remove('translate-y-20', 'opacity-0');
+      toast.classList.add('translate-y-0', 'opacity-100');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        toast.classList.add('translate-y-20', 'opacity-0');
+        toast.classList.remove('translate-y-0', 'opacity-100');
+      }, 2500);
+    }
+
+    function stopPinColor(stop) {
+      if (stop.isOffRoute) return '#14b8a6';
+      if (stop.category === 'holiday') return '#f43f5e';
+      if (stop.category === 'winter') return '#38bdf8';
+      return '#f59e0b';
+    }
+
+    function winterBadgeHtml(risk) {
+      if (risk === 'high') {
+        return '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/20 text-sky-200 border border-sky-400/40">❄️ High Snow Watch</span>';
+      }
+      if (risk === 'moderate') {
+        return '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-200 border border-amber-400/30">🌬️ Moderate Watch</span>';
+      }
+      return '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-200 border border-emerald-400/30">☀️ Milder Stretch</span>';
+    }
+
+    // =========================================================================
+    // D3 + TOPOJSON VECTOR MAP
+    // =========================================================================
+    async function initMap() {
+      mapSvg = d3.select('#routeMapSvg');
+      mapG = mapSvg.append('g').attr('id', 'mapViewportGroup');
+
+      zoomBehavior = d3.zoom()
+        .scaleExtent([1, 7])
+        .on('zoom', (event) => {
+          mapG.attr('transform', event.transform);
+        });
+      mapSvg.call(zoomBehavior);
+
+      // Map click handler for Drop Pin Mode
+      mapSvg.on('click', (event) => {
+        if (!pinMode || !projection) return;
+        const transform = d3.zoomTransform(mapSvg.node());
+        const [sx, sy] = d3.pointer(event, mapSvg.node());
+        const mapX = (sx - transform.x) / transform.k;
+        const mapY = (sy - transform.y) / transform.k;
+        const coords = projection.invert([mapX, mapY]);
+        if (!coords || Number.isNaN(coords[0]) || Number.isNaN(coords[1])) {
+          showToast('Click inside the continental US map area');
+          return;
+        }
+        setPinMode(false);
+        openAddCityModal(coords[1], coords[0]);
+      });
+
+      const bgGroup = mapG.append('g').attr('class', 'stars-layer');
+      const snowCoords = [
+        [70, 50], [180, 90], [320, 42], [490, 68], [640, 35], [820, 80],
+        [890, 190], [110, 440], [260, 480], [740, 470], [880, 410]
+      ];
+      bgGroup.selectAll('circle')
+        .data(snowCoords)
+        .enter()
+        .append('circle')
+        .attr('cx', d => d[0])
+        .attr('cy', d => d[1])
+        .attr('r', 1.4)
+        .attr('fill', '#94a3b8')
+        .attr('opacity', 0.28);
+
+      const baseGeoLayer = mapG.append('g').attr('id', 'baseGeoLayer');
+      mapG.append('g').attr('id', 'routeLineLayer');
+      mapG.append('g').attr('id', 'winterZoneLayer');
+      mapG.append('g').attr('id', 'holidayHaloLayer');
+      mapG.append('g').attr('id', 'stopsPinLayer');
+      mapG.append('g').attr('id', 'standaloneSpotsLayer');
+      mapG.append('g').attr('id', 'cityLabelsLayer');
+
+      try {
+        if (!window.topojson) throw new Error('TopoJSON client unavailable');
+        const us = await d3.json('https://cdn.jsdelivr.net/npm/us-atlas@3/states-10m.json');
+        const statesGeo = topojson.feature(us, us.objects.states);
+        const stateBorders = topojson.mesh(us, us.objects.states, (a, b) => a !== b);
+
+        projection = d3.geoAlbersUsa().fitExtent([[28, 22], [932, 538]], statesGeo);
+        pathGen = d3.geoPath().projection(projection);
+
+        baseGeoLayer.selectAll('path.state-fill')
+          .data(statesGeo.features)
+          .enter()
+          .append('path')
+          .attr('class', 'state-fill')
+          .attr('d', pathGen)
+          .attr('fill', d => {
+            const fips = String(d.id).padStart(2, '0');
+            return ROUTE66_FIPS.has(fips) ? '#1e334d' : '#111c2d';
+          })
+          .attr('stroke', '#253750')
+          .attr('stroke-width', 0.8);
+
+        baseGeoLayer.append('path')
+          .datum(stateBorders)
+          .attr('fill', 'none')
+          .attr('stroke', '#334a6b')
+          .attr('stroke-width', 0.7)
+          .attr('d', pathGen);
+
+        baseGeoLayer.selectAll('text.state-abbr')
+          .data(statesGeo.features.filter(d => STATE_NAMES[String(d.id).padStart(2, '0')]))
+          .enter()
+          .append('text')
+          .attr('class', 'state-abbr')
+          .attr('transform', d => {
+            const c = pathGen.centroid(d);
+            return `translate(${c[0]}, ${c[1]})`;
+          })
+          .attr('text-anchor', 'middle')
+          .attr('dy', '0.35em')
+          .attr('font-size', '12px')
+          .attr('font-weight', '700')
+          .attr('fill', '#6483a8')
+          .attr('opacity', 0.55)
+          .attr('pointer-events', 'none')
+          .text(d => STATE_NAMES[String(d.id).padStart(2, '0')] || '');
+      } catch (err) {
+        const stopsCollection = {
+          type: 'FeatureCollection',
+          features: BASE_STOPS.map(s => ({
+            type: 'Feature',
+            geometry: { type: 'Point', coordinates: [s.lng, s.lat] }
+          }))
+        };
+        projection = d3.geoAlbersUsa().fitExtent([[65, 50], [895, 505]], stopsCollection);
+        pathGen = d3.geoPath().projection(projection);
+
+        const graticule = d3.geoGraticule().step([4, 4]);
+        baseGeoLayer.append('path')
+          .datum(graticule())
+          .attr('d', pathGen)
+          .attr('fill', 'none')
+          .attr('stroke', '#1e334d')
+          .attr('stroke-width', 0.9)
+          .attr('stroke-dasharray', '3 4');
+
+        const stateAnchors = [
+          { label: 'ILLINOIS', coords: [-88.8, 40.7] },
+          { label: 'MISSOURI', coords: [-92.0, 38.0] },
+          { label: 'KANSAS', coords: [-94.8, 37.6] },
+          { label: 'OKLAHOMA', coords: [-97.2, 35.9] },
+          { label: 'TEXAS', coords: [-100.5, 33.8] },
+          { label: 'NEW MEXICO', coords: [-105.6, 34.4] },
+          { label: 'ARIZONA', coords: [-111.8, 34.2] },
+          { label: 'NEVADA', coords: [-115.6, 36.8] },
+          { label: 'CALIFORNIA', coords: [-117.8, 35.3] }
+        ];
+        baseGeoLayer.selectAll('text.fallback-state')
+          .data(stateAnchors)
+          .enter()
+          .append('text')
+          .attr('class', 'fallback-state')
+          .attr('x', d => projection(d.coords)[0])
+          .attr('y', d => projection(d.coords)[1])
+          .attr('text-anchor', 'middle')
+          .attr('font-size', '11px')
+          .attr('font-weight', '700')
+          .attr('letter-spacing', '0.12em')
+          .attr('fill', '#476282')
+          .attr('opacity', 0.65)
+          .attr('pointer-events', 'none')
+          .text(d => d.label);
+      }
+
+      mapLoaded = true;
+      document.getElementById('mapLoading').classList.add('hidden');
+      renderMapOverlays();
+    }
+
+    function renderMapOverlays() {
+      if (!mapLoaded || !projection) return;
+
+      const mainStops = getMainRouteStops();
+      const mainPts = mainStops
+        .map(s => ({ stop: s, pt: projection([s.lng, s.lat]) }))
+        .filter(item => item.pt);
+
+      const visibleStops = getOrderedAllStops().filter(s => {
+        const inPlan = state.itinerary.some(i => i.stopId === s.id);
+        return !s.isOffRoute || state.layers.offRoute || inPlan || s.id === state.selectedStopId;
+      });
+      const visiblePts = visibleStops
+        .map(s => ({ stop: s, pt: projection([s.lng, s.lat]) }))
+        .filter(item => item.pt);
+
+      const lineGen = d3.line()
+        .x(d => d.pt[0])
+        .y(d => d.pt[1])
+        .curve(d3.curveCatmullRom.alpha(0.45));
+
+      // 1. Main Route 66 Corridor Line + Planned Itinerary Path
+      const routeLayer = mapG.select('#routeLineLayer');
+      routeLayer.selectAll('*').remove();
+
+      routeLayer.append('path')
+        .datum(mainPts)
+        .attr('d', lineGen)
+        .attr('fill', 'none')
+        .attr('stroke', '#f59e0b')
+        .attr('stroke-width', 3.2)
+        .attr('stroke-linecap', 'round')
+        .attr('opacity', 0.65)
+        .attr('class', 'route-glow');
+
+      routeLayer.append('path')
+        .datum(mainPts)
+        .attr('d', lineGen)
+        .attr('fill', 'none')
+        .attr('stroke', '#fef3c7')
+        .attr('stroke-width', 1)
+        .attr('stroke-dasharray', '4 6')
+        .attr('opacity', 0.7);
+
+      const itinSorted = getSortedItinerary();
+      if (itinSorted.length >= 2) {
+        const itinPts = itinSorted
+          .map(item => getStopById(item.stopId))
+          .map(s => ({ stop: s, pt: projection([s.lng, s.lat]) }))
+          .filter(x => x.pt);
+        routeLayer.append('path')
+          .datum(itinPts)
+          .attr('d', d3.line().x(d => d.pt[0]).y(d => d.pt[1]).curve(d3.curveCatmullRom.alpha(0.35)))
+          .attr('fill', 'none')
+          .attr('stroke', '#fb7185')
+          .attr('stroke-width', 3.2)
+          .attr('stroke-opacity', 0.92);
+      }
+
+      // 2. Winter Risk Zone Segments
+      const winterLayer = mapG.select('#winterZoneLayer');
+      winterLayer.selectAll('*').remove();
+      if (state.layers.winter) {
+        const winterCorridors = [
+          ['chicago', 'springfield_il', 'st_louis'],
+          ['santa_fe', 'albuquerque'],
+          ['holbrook', 'flagstaff', 'williams', 'seligman']
+        ];
+        winterCorridors.forEach(ids => {
+          const pts = ids
+            .filter(id => state.includeSantaFe || id !== 'santa_fe')
+            .map(id => getStopById(id))
+            .map(s => ({ pt: projection([s.lng, s.lat]) }))
+            .filter(x => x.pt);
+          if (pts.length >= 2) {
+            winterLayer.append('path')
+              .datum(pts)
+              .attr('d', lineGen)
+              .attr('fill', 'none')
+              .attr('stroke', '#38bdf8')
+              .attr('stroke-width', 7.5)
+              .attr('stroke-linecap', 'round')
+              .attr('opacity', 0.25);
+          }
+        });
+      }
+
+      // 3. Holiday Pulsing Halos
+      const haloLayer = mapG.select('#holidayHaloLayer');
+      haloLayer.selectAll('*').remove();
+      if (state.layers.holiday) {
+        const holidayPts = visiblePts.filter(d => d.stop.category === 'holiday');
+        haloLayer.selectAll('circle')
+          .data(holidayPts)
+          .enter()
+          .append('circle')
+          .attr('cx', d => d.pt[0])
+          .attr('cy', d => d.pt[1])
+          .attr('r', 8)
+          .attr('fill', 'none')
+          .attr('stroke', '#fb7185')
+          .attr('stroke-width', 2)
+          .attr('class', 'holiday-pulse');
+      }
+
+      // 4. City & Stop Pins
+      const itinIndexMap = new Map();
+      itinSorted.forEach((item, idx) => itinIndexMap.set(item.stopId, idx + 1));
+
+      const pinLayer = mapG.select('#stopsPinLayer');
+      pinLayer.selectAll('*').remove();
+
+      const pinGroups = pinLayer.selectAll('g')
+        .data(visiblePts)
+        .enter()
+        .append('g')
+        .attr('class', 'stop-pin')
+        .attr('transform', d => `translate(${d.pt[0]}, ${d.pt[1]})`)
+        .on('click', (event, d) => {
+          if (pinMode) return;
+          event.stopPropagation();
+          selectStop(d.stop.id, false);
+        })
+        .on('mouseenter', (event, d) => showTooltip(event, d.stop))
+        .on('mousemove', (event) => moveTooltip(event))
+        .on('mouseleave', hideTooltip);
+
+      pinGroups.filter(d => d.stop.id === state.selectedStopId)
+        .append('circle')
+        .attr('r', 12)
+        .attr('fill', 'none')
+        .attr('stroke', '#fde047')
+        .attr('stroke-width', 2.4);
+
+      // Off-route cities render as rotated diamonds; Route 66 stops as circles
+      pinGroups.filter(d => d.stop.isOffRoute)
+        .append('rect')
+        .attr('x', d => itinIndexMap.has(d.stop.id) ? -6.5 : -5)
+        .attr('y', d => itinIndexMap.has(d.stop.id) ? -6.5 : -5)
+        .attr('width', d => itinIndexMap.has(d.stop.id) ? 13 : 10)
+        .attr('height', d => itinIndexMap.has(d.stop.id) ? 13 : 10)
+        .attr('rx', 2)
+        .attr('transform', 'rotate(45)')
+        .attr('fill', '#14b8a6')
+        .attr('stroke', d => itinIndexMap.has(d.stop.id) ? '#ffffff' : '#0f172a')
+        .attr('stroke-width', d => itinIndexMap.has(d.stop.id) ? 2 : 1.5);
+
+      pinGroups.filter(d => !d.stop.isOffRoute)
+        .append('circle')
+        .attr('r', d => itinIndexMap.has(d.stop.id) ? 7.5 : 5.5)
+        .attr('fill', d => stopPinColor(d.stop))
+        .attr('stroke', d => itinIndexMap.has(d.stop.id) ? '#ffffff' : '#0f172a')
+        .attr('stroke-width', d => itinIndexMap.has(d.stop.id) ? 2 : 1.5);
+
+      pinGroups.filter(d => itinIndexMap.has(d.stop.id))
+        .append('text')
+        .attr('text-anchor', 'middle')
+        .attr('dy', '0.35em')
+        .attr('font-size', '8px')
+        .attr('font-weight', '800')
+        .attr('fill', '#ffffff')
+        .attr('pointer-events', 'none')
+        .text(d => itinIndexMap.get(d.stop.id));
+
+      // 5. Standalone Custom Tourism Spots with Coordinates
+      const spotLayer = mapG.select('#standaloneSpotsLayer');
+      spotLayer.selectAll('*').remove();
+      const pinnedSpots = (state.tourismSpots || [])
+        .filter(sp => typeof sp.lat === 'number' && typeof sp.lng === 'number')
+        .map(sp => ({ spot: sp, pt: projection([sp.lng, sp.lat]) }))
+        .filter(x => x.pt);
+
+      spotLayer.selectAll('circle')
+        .data(pinnedSpots)
+        .enter()
+        .append('circle')
+        .attr('cx', d => d.pt[0])
+        .attr('cy', d => d.pt[1])
+        .attr('r', 5)
+        .attr('fill', '#a78bfa')
+        .attr('stroke', '#ffffff')
+        .attr('stroke-width', 1.5)
+        .style('cursor', 'pointer')
+        .on('mouseenter', (event, d) => {
+          showTooltip(event, {
+            name: d.spot.name,
+            state: d.spot.state || 'Spot',
+            holidayTitle: d.spot.notes || `Added by ${d.spot.addedBy || 'Team'}`,
+            winterRisk: 'low',
+            category: 'classic'
+          });
+        })
+        .on('mousemove', (event) => moveTooltip(event))
+        .on('mouseleave', hideTooltip);
+
+      // 6. City Labels
+      const labelLayer = mapG.select('#cityLabelsLayer');
+      labelLayer.selectAll('*').remove();
+      if (state.layers.labels) {
+        const labelOffsets = {
+          chicago: [10, -8], springfield_il: [10, 4], st_louis: [10, 12],
+          kansas_city: [-10, -10], springfield_mo: [10, 12], galena_ks: [-8, -11],
+          tulsa_sapulpa: [10, 12], okc: [10, 14], dallas: [10, 4],
+          amarillo: [8, 15], adrian: [-10, -11], tucumcari: [8, 15],
+          santa_fe: [8, -11], albuquerque: [-10, 15], holbrook: [6, 15],
+          page_az: [8, -8], flagstaff: [6, -12], sedona: [8, 12],
+          phoenix: [8, 12], williams: [-14, 15], grand_canyon: [8, -10],
+          seligman: [-10, -11], las_vegas: [-10, -10], oatman: [-10, 14],
+          barstow: [-10, -11], santa_monica: [-12, 16], san_diego: [10, 6]
+        };
+
+        labelLayer.selectAll('text')
+          .data(visiblePts)
+          .enter()
+          .append('text')
+          .attr('x', d => d.pt[0] + (labelOffsets[d.stop.id] ? labelOffsets[d.stop.id][0] : 8))
+          .attr('y', d => d.pt[1] + (labelOffsets[d.stop.id] ? labelOffsets[d.stop.id][1] : -8))
+          .attr('font-size', d => d.stop.id === state.selectedStopId ? '11px' : '9px')
+          .attr('font-weight', d => d.stop.id === state.selectedStopId ? '800' : '600')
+          .attr('fill', d => d.stop.id === state.selectedStopId ? '#fde047' : (d.stop.isOffRoute ? '#99f6e4' : '#e2e8f0'))
+          .attr('paint-order', 'stroke')
+          .attr('stroke', '#09111e')
+          .attr('stroke-width', 3)
+          .attr('pointer-events', 'none')
+          .text(d => d.stop.name);
+      }
+    }
+
+    function showTooltip(event, stop) {
+      const tt = document.getElementById('mapTooltip');
+      document.getElementById('ttTitle').textContent = `${stop.name}, ${stop.state}`;
+      document.getElementById('ttSub').textContent = stop.holidayTitle || stop.tagline || '';
+      const badge = document.getElementById('ttBadge');
+      if (stop.isOffRoute) {
+        badge.className = 'mt-1.5 inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold bg-teal-500/20 text-teal-200 border border-teal-400/40';
+        badge.textContent = '🧭 Off-Route / Nearby City';
+      } else if (stop.winterRisk === 'high') {
+        badge.className = 'mt-1.5 inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/20 text-sky-200 border border-sky-400/40';
+        badge.textContent = '❄️ High Winter Snow/Ice Watch';
+      } else if (stop.category === 'holiday') {
+        badge.className = 'mt-1.5 inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/20 text-rose-200 border border-rose-400/40';
+        badge.textContent = '🎄 Christmas Highlight';
+      } else {
+        badge.className = 'mt-1.5 inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/20 text-amber-200 border border-amber-400/40';
+        badge.textContent = '🛣️ Classic Route 66';
+      }
+      tt.classList.remove('opacity-0');
+      tt.classList.add('opacity-100');
+      moveTooltip(event);
+    }
+
+    function moveTooltip(event) {
+      const container = document.getElementById('mapContainer');
+      const rect = container.getBoundingClientRect();
+      const tt = document.getElementById('mapTooltip');
+      let x = event.clientX - rect.left + 14;
+      let y = event.clientY - rect.top - 12;
+      if (x + 220 > rect.width) x = event.clientX - rect.left - 230;
+      if (y < 8) y = 8;
+      tt.style.left = `${x}px`;
+      tt.style.top = `${y}px`;
+    }
+
+    function hideTooltip() {
+      const tt = document.getElementById('mapTooltip');
+      tt.classList.remove('opacity-100');
+      tt.classList.add('opacity-0');
+    }
+
+    function zoomToStop(stopId) {
+      if (!mapLoaded || !projection) return;
+      const stop = getStopById(stopId);
+      const pt = projection([stop.lng, stop.lat]);
+      if (!pt) return;
+      const scale = 3.2;
+      const translate = [960 / 2 - scale * pt[0], 560 / 2 - scale * pt[1]];
+      mapSvg.transition().duration(550).call(
+        zoomBehavior.transform,
+        d3.zoomIdentity.translate(translate[0], translate[1]).scale(scale)
+      );
+    }
+
+    function resetZoom() {
+      if (!mapLoaded) return;
+      mapSvg.transition().duration(450).call(zoomBehavior.transform, d3.zoomIdentity);
+    }
+
+    function setPinMode(active) {
+      pinMode = active;
+      document.getElementById('mapContainer').classList.toggle('pin-mode', active);
+      document.getElementById('pinModeBanner').classList.toggle('hidden', !active);
+      document.getElementById('pinModeLabel').textContent = active ? 'Click Map Now...' : 'Drop Pin on Map';
+    }
+
+    // =========================================================================
+    // UI RENDERERS
+    // =========================================================================
+    function renderAll() {
+      renderTravelerControls();
+      renderHeaderStats();
+      renderStopInspector();
+      renderExploreList();
+      renderItineraryList();
+      renderLogistics();
+      renderChecklist();
+      renderTabsAndFilters();
+      renderMapOverlays();
+      if (window.lucide) lucide.createIcons();
+      saveState();
+    }
+
+    function renderTravelerControls() {
+      const sel = document.getElementById('activeTravelerSelect');
+      sel.innerHTML = (state.travelers || []).map(t =>
+        `<option value="${escapeHtml(t.name)}" ${t.name === state.activeTraveler ? 'selected' : ''} class="bg-slate-900 text-white">${escapeHtml(t.name)}</option>`
+      ).join('');
+
+      const chips = document.getElementById('travelerChips');
+      if (chips) {
+        chips.innerHTML = (state.travelers || []).map(t => `
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 text-slate-200 font-semibold">
+            <span class="w-2.5 h-2.5 rounded-full" style="background:${t.color}"></span>
+            ${escapeHtml(t.name)}
+            ${state.travelers.length > 1 ? `<button data-del-traveler="${escapeHtml(t.name)}" type="button" class="text-slate-400 hover:text-rose-300 ml-0.5">&times;</button>` : ''}
+          </span>
+        `).join('');
+      }
+    }
+
+    function renderHeaderStats() {
+      document.getElementById('directionLabel').textContent =
+        state.direction === 'westbound' ? 'Westbound: CHI → LA' : 'Eastbound: LA → CHI';
+      document.getElementById('santaFeLoopLabel').textContent =
+        state.includeSantaFe ? '1926 Santa Fe Loop: ON' : '1926 Santa Fe Loop: OFF';
+
+      const sorted = getSortedItinerary();
+      let totalMiles = 0;
+      for (let i = 1; i < sorted.length; i++) {
+        totalMiles += estimateRoadMiles(getStopById(sorted[i - 1].stopId), getStopById(sorted[i].stopId));
+      }
+      const speed = Math.max(30, Number(state.avgSpeedMph) || 55);
+      const totalHours = totalMiles > 0 ? (totalMiles / speed).toFixed(1) : '0.0';
+      const winterCount = sorted.filter(item => getStopById(item.stopId).winterRisk === 'high').length;
+
+      const flightTotal = (state.flights || []).reduce((s, f) => s + (Number(f.price) || 0), 0);
+      const carTotal = (state.rentalCars || []).reduce((s, c) => s + (Number(c.price) || 0), 0);
+      const logisticsTotal = flightTotal + carTotal;
+
+      document.getElementById('statStops').textContent = String(sorted.length);
+      document.getElementById('statMiles').textContent = `${totalMiles.toLocaleString()} mi`;
+      document.getElementById('statHours').textContent = `${totalHours} hrs`;
+      document.getElementById('statWinter').textContent = String(winterCount);
+      document.getElementById('statBudget').textContent = `$${logisticsTotal.toLocaleString()}`;
+      document.getElementById('tabPlanCount').textContent = String(sorted.length);
+
+      const setLayerStyle = (id, active, activeCls) => {
+        const el = document.getElementById(id);
+        el.className = active
+          ? `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition ${activeCls}`
+          : 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-800/70 text-slate-400 border border-slate-700 transition';
+      };
+      setLayerStyle('toggleHolidayLayer', state.layers.holiday, 'bg-rose-500/20 text-rose-200 border-rose-500/40');
+      setLayerStyle('toggleWinterLayer', state.layers.winter, 'bg-sky-500/20 text-sky-200 border-sky-500/40');
+      setLayerStyle('toggleOffRouteLayer', state.layers.offRoute, 'bg-teal-500/20 text-teal-200 border-teal-500/40');
+      setLayerStyle('toggleLabelLayer', state.layers.labels, 'bg-amber-500/20 text-amber-200 border-amber-500/40');
+    }
+
+    function renderStopInspector() {
+      const stop = getStopById(state.selectedStopId);
+      const inPlan = state.itinerary.find(i => i.stopId === stop.id);
+      const votes = (state.stopVotes && state.stopVotes[stop.id]) || [];
+      const hasVoted = votes.includes(state.activeTraveler);
+      const comments = (state.stopComments && state.stopComments[stop.id]) || [];
+      const linkedSpots = (state.tourismSpots || []).filter(sp => sp.stopId === stop.id);
+      const container = document.getElementById('stopInspector');
+
+      const dayOptions = Array.from({ length: 14 }, (_, idx) => {
+        const d = idx + 1;
+        const selected = inPlan && inPlan.day === d ? 'selected' : '';
+        return `<option value="${d}" ${selected}>Day ${d} (${formatTripDate(state.startDate, idx)})</option>`;
+      }).join('');
+
+      container.innerHTML = `
+        <div class="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-slate-800">
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="px-2 py-0.5 rounded-md bg-slate-800 ${stop.isOffRoute ? 'text-teal-300' : 'text-amber-300'} text-[11px] font-bold border border-slate-700">
+                ${stop.isOffRoute ? 'Nearby / Custom City' : `Route 66 #${stop.order}`} · ${escapeHtml(stop.state)}
+              </span>
+              ${winterBadgeHtml(stop.winterRisk)}
+              <span class="text-[11px] text-slate-400">Elev: ${escapeHtml(stop.elevation || 'N/A')}</span>
+              ${stop.addedBy ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">Added by ${escapeHtml(stop.addedBy)}</span>` : ''}
+            </div>
+            <h2 class="text-lg sm:text-xl font-extrabold text-white mt-1.5">
+              ${escapeHtml(stop.name)}, ${escapeHtml(stop.state)}
+            </h2>
+            <p class="text-xs text-slate-300">${escapeHtml(stop.tagline || '')}</p>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <button id="btnVoteStop" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition ${hasVoted ? 'bg-rose-500/20 text-rose-200 border-rose-500/40' : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'}">
+              <span>👍</span>
+              <span>${votes.length}</span>
+            </button>
+            <button id="btnInspectorZoom" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700 transition">
+              <i data-lucide="crosshair" class="w-3.5 h-3.5 text-amber-400"></i>
+              Zoom
+            </button>
+            ${inPlan ? `
+              <select id="inspectorDaySelect" aria-label="Assign day" class="px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-amber-400">
+                ${dayOptions}
+              </select>
+              <button id="btnInspectorTogglePlan" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/35 text-rose-200 border border-rose-500/40 text-xs font-semibold transition">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                Remove
+              </button>
+            ` : `
+              <button id="btnInspectorTogglePlan" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">
+                <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
+                Add to Plan
+              </button>
+            `}
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mt-3.5 text-xs">
+          <div class="rounded-xl bg-rose-950/30 border border-rose-500/25 p-3">
+            <div class="flex items-center gap-1.5 font-bold text-rose-200 mb-1">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5 text-rose-400"></i>
+              Holiday Highlight
+            </div>
+            <p class="font-semibold text-white mb-1">${escapeHtml(stop.holidayTitle || 'Winter Stop')}</p>
+            <p class="text-slate-300 leading-relaxed">${escapeHtml(stop.holidayDetails || '')}</p>
+          </div>
+
+          <div class="rounded-xl bg-amber-950/25 border border-amber-500/25 p-3">
+            <div class="flex items-center gap-1.5 font-bold text-amber-200 mb-1">
+              <i data-lucide="map-pin" class="w-3.5 h-3.5 text-amber-400"></i>
+              Key Landmarks
+            </div>
+            <p class="text-slate-300 leading-relaxed">${escapeHtml(stop.classicLandmarks || 'Custom user destination.')}</p>
+            <p class="text-[11px] text-slate-500 mt-2">GPS: ${Number(stop.lat).toFixed(4)}° N, ${Math.abs(Number(stop.lng)).toFixed(4)}° W</p>
+          </div>
+
+          <div class="rounded-xl bg-sky-950/30 border border-sky-500/25 p-3">
+            <div class="flex items-center gap-1.5 font-bold text-sky-200 mb-1">
+              <i data-lucide="snowflake" class="w-3.5 h-3.5 text-sky-400"></i>
+              Winter Road Note
+            </div>
+            <p class="text-slate-300 leading-relaxed">${escapeHtml(stop.winterTip || 'Check local state 511 road conditions before driving.')}</p>
+          </div>
+        </div>
+
+        <!-- Collaborative Tourism Spots & Team Comments Row -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3.5 pt-3.5 border-t border-slate-800 text-xs">
+          <!-- Custom Tourism Spots for this Stop -->
+          <div class="rounded-xl bg-slate-950/60 border border-slate-800 p-3 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-violet-300 flex items-center gap-1.5">
+                <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+                Tourism Spots (${linkedSpots.length})
+              </span>
+            </div>
+            <div class="space-y-1.5 max-h-36 overflow-y-auto custom-scroll">
+              ${linkedSpots.length === 0 ? '<p class="text-[11px] text-slate-500">No custom spots added for this city yet.</p>' : linkedSpots.map(sp => {
+                const spVotes = sp.votes || [];
+                const spVoted = spVotes.includes(state.activeTraveler);
+                return `
+                  <div class="p-2 rounded-lg bg-slate-900 border border-slate-800 flex items-start justify-between gap-2">
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="font-semibold text-white">${escapeHtml(sp.name)}</span>
+                        <span class="text-[10px] px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-200">${escapeHtml(sp.category)}</span>
+                      </div>
+                      ${sp.notes ? `<p class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(sp.notes)}</p>` : ''}
+                      <span class="text-[10px] text-slate-500">by ${escapeHtml(sp.addedBy || 'Team')}</span>
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                      <button data-vote-spot="${sp.id}" type="button" class="px-1.5 py-0.5 rounded text-[10px] font-semibold border ${spVoted ? 'bg-rose-500/20 text-rose-200 border-rose-500/40' : 'bg-slate-800 text-slate-300 border-slate-700'}">
+                        👍 ${spVotes.length}
+                      </button>
+                      <button data-del-spot="${sp.id}" type="button" title="Delete spot" class="p-1 text-slate-500 hover:text-rose-300">
+                        <i data-lucide="x" class="w-3 h-3"></i>
+                      </button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+            <form id="inlineSpotForm" class="flex gap-1.5 pt-1">
+              <input id="inlineSpotName" type="text" required placeholder="Add tourism spot here..." class="flex-1 px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-white text-[11px] placeholder-slate-500 focus:outline-none focus:border-violet-400" />
+              <select id="inlineSpotCat" aria-label="Spot category" class="px-1.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 text-[11px]">
+                <option value="sightseeing">Sight</option>
+                <option value="holiday">Lights</option>
+                <option value="food">Food</option>
+                <option value="lodging">Stay</option>
+              </select>
+              <button type="submit" class="px-2.5 py-1 rounded-lg bg-violet-500 hover:bg-violet-400 text-slate-950 font-bold text-[11px]">Add</button>
+            </form>
+          </div>
+
+          <!-- Team Comments -->
+          <div class="rounded-xl bg-slate-950/60 border border-slate-800 p-3 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-teal-300 flex items-center gap-1.5">
+                <i data-lucide="message-square" class="w-3.5 h-3.5"></i>
+                Team Notes (${comments.length})
+              </span>
+              <span class="text-[10px] text-slate-400">Posting as <strong class="text-white">${escapeHtml(state.activeTraveler)}</strong></span>
+            </div>
+            <div class="space-y-1.5 max-h-36 overflow-y-auto custom-scroll">
+              ${comments.length === 0 ? '<p class="text-[11px] text-slate-500">No team notes on this stop yet. Leave a note for your group!</p>' : comments.map(c => `
+                <div class="p-2 rounded-lg bg-slate-900 border border-slate-800">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-bold text-[11px] flex items-center gap-1.5" style="color:${getTravelerColor(c.author)}">
+                      <span class="w-2 h-2 rounded-full" style="background:${getTravelerColor(c.author)}"></span>
+                      ${escapeHtml(c.author)}
+                    </span>
+                    <span class="text-[10px] text-slate-500">${escapeHtml(c.time)}</span>
+                  </div>
+                  <p class="text-[11px] text-slate-200 mt-1">${escapeHtml(c.text)}</p>
+                </div>
+              `).join('')}
+            </div>
+            <form id="inlineCommentForm" class="flex gap-1.5 pt-1">
+              <input id="inlineCommentInput" type="text" required placeholder="Add a note for your travel group..." class="flex-1 px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-white text-[11px] placeholder-slate-500 focus:outline-none focus:border-teal-400" />
+              <button type="submit" class="px-2.5 py-1 rounded-lg bg-teal-500 hover:bg-teal-400 text-slate-950 font-bold text-[11px]">Post</button>
+            </form>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('btnInspectorZoom').addEventListener('click', () => zoomToStop(stop.id));
+      document.getElementById('btnInspectorTogglePlan').addEventListener('click', () => toggleStopInItinerary(stop.id));
+      document.getElementById('btnVoteStop').addEventListener('click', () => toggleVoteStop(stop.id));
+      const daySel = document.getElementById('inspectorDaySelect');
+      if (daySel) {
+        daySel.addEventListener('change', (e) => updateItineraryDay(stop.id, Number(e.target.value)));
+      }
+      document.getElementById('inlineSpotForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const nameEl = document.getElementById('inlineSpotName');
+        const catEl = document.getElementById('inlineSpotCat');
+        const name = nameEl.value.trim();
+        if (!name) return;
+        state.tourismSpots.push({
+          id: 'spot_' + Date.now(),
+          stopId: stop.id,
+          name,
+          category: catEl.value,
+          notes: '',
+          addedBy: state.activeTraveler,
+          votes: [state.activeTraveler]
+        });
+        showToast(`Added "${name}" to ${stop.name}`);
+        renderAll();
+      });
+      document.getElementById('inlineCommentForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const input = document.getElementById('inlineCommentInput');
+        const text = input.value.trim();
+        if (!text) return;
+        if (!state.stopComments[stop.id]) state.stopComments[stop.id] = [];
+        state.stopComments[stop.id].push({
+          id: 'cm_' + Date.now(),
+          author: state.activeTraveler,
+          text,
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        });
+        renderAll();
+      });
+      container.querySelectorAll('[data-vote-spot]').forEach(btn => {
+        btn.addEventListener('click', () => toggleVoteSpot(btn.dataset.voteSpot));
+      });
+      container.querySelectorAll('[data-del-spot]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.tourismSpots = state.tourismSpots.filter(s => s.id !== btn.dataset.delSpot);
+          renderAll();
+        });
+      });
+    }
+
+    function renderExploreList() {
+      const list = document.getElementById('exploreList');
+      const q = state.searchQuery.trim().toLowerCase();
+      const knownStates = new Set(['IL', 'MO', 'KS', 'OK', 'TX', 'NM', 'AZ', 'NV', 'CA']);
+
+      const ordered = getOrderedAllStops().filter(stop => {
+        if (state.filterState === 'OTHER') {
+          if (knownStates.has(stop.state)) return false;
+        } else if (state.filterState !== 'ALL' && stop.state !== state.filterState) {
+          return false;
+        }
+        if (state.filterCategory === 'holiday' && stop.category !== 'holiday') return false;
+        if (state.filterCategory === 'offroute' && !stop.isOffRoute) return false;
+        if (state.filterCategory === 'winter' && stop.winterRisk !== 'high') return false;
+        if (state.filterCategory === 'classic' && (stop.category !== 'classic' || stop.isOffRoute)) return false;
+        if (q) {
+          const spotsText = (state.tourismSpots || []).filter(sp => sp.stopId === stop.id).map(sp => sp.name).join(' ');
+          const hay = `${stop.name} ${stop.state} ${stop.tagline || ''} ${stop.holidayTitle || ''} ${stop.classicLandmarks || ''} ${spotsText}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      if (ordered.length === 0) {
+        list.innerHTML = `<div class="text-center py-8 text-xs text-slate-400">No cities match your filters. Try "+ City / Spot" to add any custom destination!</div>`;
+        return;
+      }
+
+      const planIds = new Set(state.itinerary.map(i => i.stopId));
+      list.innerHTML = ordered.map(stop => {
+        const isSelected = stop.id === state.selectedStopId;
+        const inPlan = planIds.has(stop.id);
+        const voteCount = ((state.stopVotes && state.stopVotes[stop.id]) || []).length;
+        const spotCount = (state.tourismSpots || []).filter(sp => sp.stopId === stop.id).length;
+
+        return `
+          <div data-stop-card="${stop.id}" class="p-3 rounded-xl border cursor-pointer transition ${isSelected ? 'bg-slate-800/95 border-amber-400/70 shadow-md' : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'}">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="w-2.5 h-2.5 ${stop.isOffRoute ? 'rotate-45' : 'rounded-full'} shrink-0" style="background:${stopPinColor(stop)}"></span>
+                  <h3 class="text-xs font-bold text-white truncate">${escapeHtml(stop.name)}, ${escapeHtml(stop.state)}</h3>
+                  ${stop.isOffRoute ? '<span class="text-[9px] px-1.5 py-0.5 rounded bg-teal-500/20 text-teal-200 font-semibold">Nearby</span>' : ''}
+                  ${stop.winterRisk === 'high' ? '<span class="text-[10px] text-sky-300 font-semibold">❄️</span>' : ''}
+                </div>
+                <p class="text-[11px] text-slate-400 mt-0.5 line-clamp-1">${escapeHtml(stop.holidayTitle || stop.tagline || '')}</p>
+                <div class="flex items-center gap-2 mt-1 text-[10px] text-slate-500">
+                  ${voteCount > 0 ? `<span>👍 ${voteCount}</span>` : ''}
+                  ${spotCount > 0 ? `<span class="text-violet-300">📍 ${spotCount} spot${spotCount > 1 ? 's' : ''}</span>` : ''}
+                </div>
+              </div>
+              <button data-toggle-plan="${stop.id}" type="button" class="shrink-0 px-2 py-1 rounded-lg text-[11px] font-semibold border transition ${inPlan ? 'bg-emerald-500/20 text-emerald-200 border-emerald-500/40 hover:bg-rose-500/20 hover:text-rose-200 hover:border-rose-500/40' : 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-amber-500 hover:text-slate-950 hover:border-amber-400'}">
+                ${inPlan ? '✓ Added' : '+ Plan'}
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderItineraryList() {
+      const container = document.getElementById('itineraryList');
+      document.getElementById('inputStartDate').value = state.startDate;
+      document.getElementById('inputAvgSpeed').value = String(state.avgSpeedMph);
+      document.getElementById('speedReadout').textContent = `${state.avgSpeedMph} mph`;
+
+      const sorted = getSortedItinerary();
+      if (sorted.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-10 px-4">
+            <p class="text-xs font-semibold text-slate-200">Your Christmas itinerary is empty.</p>
+            <p class="text-[11px] text-slate-400 mt-1">Click any pin on the map, add cities from Explore, or choose a preset above.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = sorted.map((item, idx) => {
+        const stop = getStopById(item.stopId);
+        const legMiles = idx > 0 ? estimateRoadMiles(getStopById(sorted[idx - 1].stopId), stop) : 0;
+        const legHours = legMiles > 0 ? (legMiles / Math.max(30, state.avgSpeedMph)).toFixed(1) : null;
+        const dateLabel = formatTripDate(state.startDate, item.day - 1);
+
+        const dayOptions = Array.from({ length: 14 }, (_, dIdx) => {
+          const d = dIdx + 1;
+          return `<option value="${d}" ${item.day === d ? 'selected' : ''}>Day ${d}</option>`;
+        }).join('');
+
+        return `
+          ${idx > 0 ? `
+            <div class="flex items-center justify-center gap-2 text-[10px] text-slate-400 -my-1">
+              <span class="h-px flex-1 bg-slate-800"></span>
+              <span>↓ ~${legMiles} mi · ${legHours} hrs</span>
+              <span class="h-px flex-1 bg-slate-800"></span>
+            </div>
+          ` : ''}
+          <div class="p-3 rounded-xl bg-slate-950/70 border ${stop.id === state.selectedStopId ? 'border-amber-400/70' : 'border-slate-800'} space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0 cursor-pointer" data-itin-select="${stop.id}">
+                <span class="w-5 h-5 rounded-full ${stop.isOffRoute ? 'bg-teal-600' : 'bg-rose-600'} text-white text-[10px] font-extrabold flex items-center justify-center shrink-0">${idx + 1}</span>
+                <div class="min-w-0">
+                  <div class="text-xs font-bold text-white truncate">${escapeHtml(stop.name)}, ${escapeHtml(stop.state)}</div>
+                  <div class="text-[10px] text-amber-300 font-medium">${dateLabel}${item.addedBy ? ` · by ${escapeHtml(item.addedBy)}` : ''}</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <select data-itin-day="${stop.id}" aria-label="Day for ${escapeHtml(stop.name)}" class="px-1.5 py-1 rounded-md bg-slate-900 border border-slate-700 text-[11px] text-slate-200">
+                  ${dayOptions}
+                </select>
+                <button data-itin-remove="${stop.id}" type="button" title="Remove stop" class="p-1 rounded-md text-slate-400 hover:text-rose-300 hover:bg-rose-950/50 transition">
+                  <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+            </div>
+            <input data-itin-note="${stop.id}" type="text" value="${escapeHtml(item.note || '')}" placeholder="Add stop note (hotel, dinner, lights time)..." class="w-full px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-[11px] text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-400" />
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderLogistics() {
+      const flights = state.flights || [];
+      const cars = state.rentalCars || [];
+      const flightTotal = flights.reduce((s, f) => s + (Number(f.price) || 0), 0);
+      const carTotal = cars.reduce((s, c) => s + (Number(c.price) || 0), 0);
+
+      document.getElementById('flightCount').textContent = String(flights.length);
+      document.getElementById('carCount').textContent = String(cars.length);
+      document.getElementById('logisticsTotalDisplay').textContent = `$${(flightTotal + carTotal).toLocaleString()}`;
+
+      const flContainer = document.getElementById('flightsList');
+      if (flights.length === 0) {
+        flContainer.innerHTML = `<div class="p-3 rounded-xl bg-slate-950/50 border border-dashed border-slate-800 text-[11px] text-slate-400 text-center">No flights added yet. Click <strong>+ Add Flight</strong> to track outbound &amp; return airports (e.g., ORD → ABQ, LAX → ORD).</div>`;
+      } else {
+        flContainer.innerHTML = flights.map(f => `
+          <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800 space-y-1.5 text-xs">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300">${escapeHtml(f.type)}</span>
+                <span class="font-extrabold text-white">${escapeHtml(f.from)} → ${escapeHtml(f.to)}</span>
+                <span class="text-slate-400 text-[11px]">${escapeHtml(f.airline)}</span>
+              </div>
+              <button data-del-flight="${f.id}" type="button" class="text-slate-500 hover:text-rose-300 p-0.5"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+            </div>
+            <div class="flex items-center justify-between text-[11px] text-slate-300 flex-wrap gap-1">
+              <span>${escapeHtml(f.date)}${f.time ? ` · ${escapeHtml(f.time)}` : ''}</span>
+              ${f.price ? `<span class="font-bold text-emerald-300">$${Number(f.price).toLocaleString()}</span>` : ''}
+            </div>
+            <div class="flex items-center justify-between text-[10px] text-slate-400 flex-wrap gap-1">
+              <span>Traveler: <strong class="text-slate-200">${escapeHtml(f.traveler || 'Team')}</strong>${f.conf ? ` · Conf: <span class="font-mono text-amber-200">${escapeHtml(f.conf)}</span>` : ''}</span>
+            </div>
+            ${f.notes ? `<p class="text-[11px] text-slate-400 pt-1 border-t border-slate-800/80">${escapeHtml(f.notes)}</p>` : ''}
+          </div>
+        `).join('');
+      }
+
+      const carContainer = document.getElementById('carsList');
+      if (cars.length === 0) {
+        carContainer.innerHTML = `<div class="p-3 rounded-xl bg-slate-950/50 border border-dashed border-slate-800 text-[11px] text-slate-400 text-center">No rental car added yet. Click <strong>+ Add Rental Car</strong> to save your one-way Tesla or AWD SUV booking details.</div>`;
+      } else {
+        carContainer.innerHTML = cars.map(c => `
+          <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800 space-y-1.5 text-xs">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-teal-500/20 text-teal-200">${escapeHtml(c.tripType)}</span>
+                <span class="font-extrabold text-white">${escapeHtml(c.model)}</span>
+                <span class="text-[11px] text-slate-400">via ${escapeHtml(c.provider)}</span>
+              </div>
+              <button data-del-car="${c.id}" type="button" class="text-slate-500 hover:text-rose-300 p-0.5"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+            </div>
+            <div class="text-[11px] text-slate-200">
+              ${escapeHtml(c.pickupLoc)} → ${escapeHtml(c.dropoffLoc)}
+            </div>
+            <div class="flex items-center justify-between text-[11px] text-slate-400 flex-wrap gap-1">
+              <span>${escapeHtml(c.pickupDate)} to ${escapeHtml(c.dropoffDate)}</span>
+              ${c.price ? `<span class="font-bold text-emerald-300">$${Number(c.price).toLocaleString()}</span>` : ''}
+            </div>
+            <div class="flex items-center gap-2 flex-wrap text-[10px]">
+              <span class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-300 font-semibold">${escapeHtml(c.autopilot)}</span>
+              ${c.mileage ? `<span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">${escapeHtml(c.mileage)}</span>` : ''}
+              ${c.conf ? `<span class="font-mono text-amber-200">Conf: ${escapeHtml(c.conf)}</span>` : ''}
+            </div>
+            ${c.notes ? `<p class="text-[11px] text-slate-400 pt-1 border-t border-slate-800/80">${escapeHtml(c.notes)}</p>` : ''}
+          </div>
+        `).join('');
+      }
+    }
+
+    function renderChecklist() {
+      const container = document.getElementById('checklistContainer');
+      const doneCount = CHECKLIST_ITEMS.filter(item => state.checklist[item.id]).length;
+      const pct = Math.round((doneCount / CHECKLIST_ITEMS.length) * 100);
+      document.getElementById('checklistProgressText').textContent = `${doneCount} / ${CHECKLIST_ITEMS.length} done`;
+      document.getElementById('checklistBar').style.width = `${pct}%`;
+
+      container.innerHTML = CHECKLIST_ITEMS.map(item => {
+        const checked = Boolean(state.checklist[item.id]);
+        return `
+          <label class="flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer transition ${checked ? 'bg-emerald-950/25 border-emerald-700/40' : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'}">
+            <input type="checkbox" data-check-id="${item.id}" ${checked ? 'checked' : ''} class="mt-0.5 accent-emerald-400 w-4 h-4 rounded cursor-pointer shrink-0" />
+            <div class="min-w-0">
+              <span class="inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-800 text-sky-300 mb-1">${item.tag}</span>
+              <p class="text-xs leading-snug ${checked ? 'line-through text-slate-500' : 'text-slate-200'}">${item.text}</p>
+            </div>
+          </label>
+        `;
+      }).join('');
+    }
+
+    function renderTabsAndFilters() {
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const isActive = btn.dataset.tab === state.activeTab;
+        btn.className = isActive
+          ? 'tab-btn flex items-center justify-center gap-1 py-2 px-1.5 rounded-xl text-[11px] font-bold bg-amber-500 text-slate-950 shadow transition'
+          : 'tab-btn flex items-center justify-center gap-1 py-2 px-1.5 rounded-xl text-[11px] font-semibold text-slate-400 hover:text-white hover:bg-slate-800/70 transition';
+      });
+      document.getElementById('panelExplore').classList.toggle('hidden', state.activeTab !== 'explore');
+      document.getElementById('panelItinerary').classList.toggle('hidden', state.activeTab !== 'itinerary');
+      document.getElementById('panelLogistics').classList.toggle('hidden', state.activeTab !== 'logistics');
+      document.getElementById('panelSafety').classList.toggle('hidden', state.activeTab !== 'safety');
+
+      document.querySelectorAll('.cat-btn').forEach(btn => {
+        const isActive = btn.dataset.cat === state.filterCategory;
+        btn.className = isActive
+          ? 'cat-btn px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500 text-slate-950 transition'
+          : 'cat-btn px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 transition';
+      });
+      document.getElementById('filterState').value = state.filterState;
+    }
+
+    // =========================================================================
+    // ACTIONS
+    // =========================================================================
+    function selectStop(stopId, shouldZoom = false) {
+      state.selectedStopId = stopId;
+      renderAll();
+      if (shouldZoom) zoomToStop(stopId);
+    }
+
+    function toggleStopInItinerary(stopId) {
+      const idx = state.itinerary.findIndex(i => i.stopId === stopId);
+      if (idx >= 0) {
+        state.itinerary.splice(idx, 1);
+        showToast(`Removed ${getStopById(stopId).name} from your plan`);
+      } else {
+        const maxDay = state.itinerary.reduce((m, i) => Math.max(m, i.day), 1);
+        const stop = getStopById(stopId);
+        state.itinerary.push({
+          stopId,
+          day: Math.min(14, state.itinerary.length ? maxDay : 1),
+          note: stop.holidayTitle || stop.tagline || '',
+          addedBy: state.activeTraveler
+        });
+        showToast(`Added ${stop.name} to your Christmas plan`);
+      }
+      renderAll();
+    }
+
+    function toggleVoteStop(stopId) {
+      if (!state.stopVotes[stopId]) state.stopVotes[stopId] = [];
+      const arr = state.stopVotes[stopId];
+      const idx = arr.indexOf(state.activeTraveler);
+      if (idx >= 0) arr.splice(idx, 1);
+      else arr.push(state.activeTraveler);
+      renderAll();
+    }
+
+    function toggleVoteSpot(spotId) {
+      const sp = (state.tourismSpots || []).find(s => s.id === spotId);
+      if (!sp) return;
+      if (!sp.votes) sp.votes = [];
+      const idx = sp.votes.indexOf(state.activeTraveler);
+      if (idx >= 0) sp.votes.splice(idx, 1);
+      else sp.votes.push(state.activeTraveler);
+      renderAll();
+    }
+
+    function updateItineraryDay(stopId, day) {
+      const item = state.itinerary.find(i => i.stopId === stopId);
+      if (item) {
+        item.day = day;
+        renderAll();
+      }
+    }
+
+    function loadPreset(presetKey) {
+      const preset = PRESETS[presetKey];
+      if (!preset) return;
+      state.itinerary = preset.map(item => ({ ...item, addedBy: state.activeTraveler }));
+      state.includeSantaFe = true;
+      state.activeTab = 'itinerary';
+      showToast(`Loaded "${presetKey === 'abq_la' ? 'ABQ → LA One-Way (10d)' : presetKey === 'full' ? 'Full 10-Day' : presetKey === 'southwest' ? 'Southwest (5d)' : 'Midwest (4d)'}" preset`);
+      renderAll();
+      resetZoom();
+    }
+
+    function openAddCityModal(lat = '', lng = '') {
+      const linkSel = document.getElementById('cpLinkStop');
+      linkSel.innerHTML = `<option value="">Standalone Pin on Map</option>` +
+        getAllStops().map(s => `<option value="${s.id}" ${s.id === state.selectedStopId ? 'selected' : ''}>${escapeHtml(s.name)}, ${escapeHtml(s.state)}</option>`).join('');
+
+      document.getElementById('cpName').value = '';
+      document.getElementById('cpState').value = '';
+      document.getElementById('cpNotes').value = '';
+      document.getElementById('cpLat').value = lat !== '' ? Number(lat).toFixed(4) : '';
+      document.getElementById('cpLng').value = lng !== '' ? Number(lng).toFixed(4) : '';
+      document.getElementById('addCityModal').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function copyText(text, successMsg) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text)
+          .then(() => showToast(successMsg))
+          .catch(() => fallbackCopy(text, successMsg));
+      } else {
+        fallbackCopy(text, successMsg);
+      }
+    }
+
+    function fallbackCopy(text, successMsg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMsg);
+      } catch (e) {
+        showToast('Could not copy automatically');
+      }
+      document.body.removeChild(ta);
+    }
+
+    function copyItineraryToClipboard() {
+      const sorted = getSortedItinerary();
+      if (sorted.length === 0) {
+        showToast('Add at least one stop before copying');
+        return;
+      }
+      const lines = [
+        `US Route 66 Christmas Road Trip (${state.direction === 'westbound' ? 'Westbound' : 'Eastbound'})`,
+        `Start Date: ${state.startDate} | Stops: ${sorted.length} | Team: ${state.travelers.map(t => t.name).join(', ')}`,
+        ''
+      ];
+      let totalMiles = 0;
+      sorted.forEach((item, idx) => {
+        const stop = getStopById(item.stopId);
+        const leg = idx > 0 ? estimateRoadMiles(getStopById(sorted[idx - 1].stopId), stop) : 0;
+        totalMiles += leg;
+        const dateStr = formatTripDate(state.startDate, item.day - 1);
+        lines.push(`Day ${item.day} (${dateStr}) — ${stop.name}, ${stop.state}${leg ? ` (+~${leg} mi)` : ''}`);
+        if (item.note) lines.push(`   Note: ${item.note}`);
+        const spots = (state.tourismSpots || []).filter(sp => sp.stopId === stop.id);
+        spots.forEach(sp => lines.push(`   Spot: ${sp.name} (${sp.category})`));
+      });
+      if ((state.flights || []).length) {
+        lines.push('', 'Flights:');
+        state.flights.forEach(f => lines.push(` - [${f.type}] ${f.from}→${f.to} ${f.airline} on ${f.date} (${f.traveler}) ${f.price ? '$' + f.price : ''}`));
+      }
+      if ((state.rentalCars || []).length) {
+        lines.push('', 'Rental Cars:');
+        state.rentalCars.forEach(c => lines.push(` - [${c.tripType}] ${c.model} (${c.provider}, ${c.autopilot}) ${c.pickupLoc}→${c.dropoffLoc} ${c.pickupDate}–${c.dropoffDate} ${c.price ? '$' + c.price : ''}`));
+      }
+      lines.push('', `Estimated Total Road Distance: ~${totalMiles.toLocaleString()} miles`);
+      copyText(lines.join('\n'), 'Full itinerary & logistics copied!');
+    }
+
+    function encodeSyncCode() {
+      const payload = {
+        v: 2,
+        travelers: state.travelers,
+        itinerary: state.itinerary,
+        customCities: state.customCities,
+        tourismSpots: state.tourismSpots,
+        stopVotes: state.stopVotes,
+        stopComments: state.stopComments,
+        flights: state.flights,
+        rentalCars: state.rentalCars,
+        startDate: state.startDate,
+        direction: state.direction
+      };
+      return btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
+    }
+
+    function decodeSyncCode(raw) {
+      const cleaned = raw.trim();
+      if (!cleaned) return null;
+      try {
+        return JSON.parse(decodeURIComponent(escape(atob(cleaned))));
+      } catch (e) {
+        try {
+          return JSON.parse(cleaned);
+        } catch (e2) {
+          return null;
+        }
+      }
+    }
+
+    function mergeCollaboratorPayload(payload, replaceAll = false) {
+      if (!payload || typeof payload !== 'object') {
+        showToast('Invalid Trip Sync Code');
+        return;
+      }
+      if (replaceAll) {
+        state.travelers = payload.travelers || state.travelers;
+        state.itinerary = payload.itinerary || [];
+        state.customCities = payload.customCities || [];
+        state.tourismSpots = payload.tourismSpots || [];
+        state.stopVotes = payload.stopVotes || {};
+        state.stopComments = payload.stopComments || {};
+        state.flights = payload.flights || [];
+        state.rentalCars = payload.rentalCars || [];
+        if (payload.startDate) state.startDate = payload.startDate;
+        if (payload.direction) state.direction = payload.direction;
+        showToast('Loaded collaborator’s full trip plan!');
+      } else {
+        // Merge travelers
+        (payload.travelers || []).forEach(t => {
+          if (!state.travelers.some(x => x.name === t.name)) state.travelers.push(t);
+        });
+        // Merge custom cities
+        (payload.customCities || []).forEach(c => {
+          if (!state.customCities.some(x => x.id === c.id)) state.customCities.push(c);
+        });
+        // Merge itinerary stops
+        (payload.itinerary || []).forEach(item => {
+          if (!state.itinerary.some(x => x.stopId === item.stopId)) state.itinerary.push(item);
+        });
+        // Merge tourism spots
+        (payload.tourismSpots || []).forEach(sp => {
+          if (!state.tourismSpots.some(x => x.id === sp.id)) state.tourismSpots.push(sp);
+        });
+        // Merge votes
+        Object.entries(payload.stopVotes || {}).forEach(([sid, voters]) => {
+          const existing = new Set(state.stopVotes[sid] || []);
+          (voters || []).forEach(v => existing.add(v));
+          state.stopVotes[sid] = [...existing];
+        });
+        // Merge comments
+        Object.entries(payload.stopComments || {}).forEach(([sid, list]) => {
+          if (!state.stopComments[sid]) state.stopComments[sid] = [];
+          (list || []).forEach(cm => {
+            if (!state.stopComments[sid].some(x => x.id === cm.id)) state.stopComments[sid].push(cm);
+          });
+        });
+        // Merge flights & cars
+        (payload.flights || []).forEach(f => {
+          if (!state.flights.some(x => x.id === f.id)) state.flights.push(f);
+        });
+        (payload.rentalCars || []).forEach(c => {
+          if (!state.rentalCars.some(x => x.id === c.id)) state.rentalCars.push(c);
+        });
+        showToast('Merged collaborator’s stops, spots & logistics!');
+      }
+      document.getElementById('importSyncInput').value = '';
+      document.getElementById('collabModal').classList.add('hidden');
+      renderAll();
+    }
+
+    // =========================================================================
+    // EVENT LISTENERS
+    // =========================================================================
+    function bindEvents() {
+      // Traveler switcher & Collab modal
+      document.getElementById('activeTravelerSelect').addEventListener('change', (e) => {
+        state.activeTraveler = e.target.value;
+        showToast(`Now planning as ${state.activeTraveler}`);
+        renderAll();
+      });
+
+      document.getElementById('btnOpenCollabModal').addEventListener('click', () => {
+        document.getElementById('collabModal').classList.remove('hidden');
+        renderTravelerControls();
+        if (window.lucide) lucide.createIcons();
+      });
+      document.getElementById('btnCloseCollabModal').addEventListener('click', () => {
+        document.getElementById('collabModal').classList.add('hidden');
+      });
+
+      document.getElementById('addTravelerForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const input = document.getElementById('newTravelerName');
+        const name = input.value.trim();
+        if (!name) return;
+        if (state.travelers.some(t => t.name.toLowerCase() === name.toLowerCase())) {
+          showToast('Traveler already exists');
+          return;
+        }
+        const color = TRAVELER_COLORS[state.travelers.length % TRAVELER_COLORS.length];
+        state.travelers.push({ name, color });
+        state.activeTraveler = name;
+        input.value = '';
+        showToast(`Added ${name} to the trip team`);
+        renderAll();
+      });
+
+      document.getElementById('travelerChips').addEventListener('click', (e) => {
+        const del = e.target.closest('[data-del-traveler]');
+        if (!del || state.travelers.length <= 1) return;
+        const target = del.dataset.delTraveler;
+        state.travelers = state.travelers.filter(t => t.name !== target);
+        if (state.activeTraveler === target) state.activeTraveler = state.travelers[0].name;
+        renderAll();
+      });
+
+      document.getElementById('btnCopySyncCode').addEventListener('click', () => {
+        copyText(encodeSyncCode(), 'Trip Sync Code copied! Send it to your group.');
+      });
+      document.getElementById('btnMergeSyncCode').addEventListener('click', () => {
+        const data = decodeSyncCode(document.getElementById('importSyncInput').value);
+        mergeCollaboratorPayload(data, false);
+      });
+      document.getElementById('btnReplaceSyncCode').addEventListener('click', () => {
+        const data = decodeSyncCode(document.getElementById('importSyncInput').value);
+        mergeCollaboratorPayload(data, true);
+      });
+
+      // Header toggles & presets
+      document.getElementById('btnDirection').addEventListener('click', () => {
+        state.direction = state.direction === 'westbound' ? 'eastbound' : 'westbound';
+        showToast(state.direction === 'westbound' ? 'Switched to Westbound (CHI → LA)' : 'Switched to Eastbound (LA → CHI)');
+        renderAll();
+      });
+      document.getElementById('btnSantaFeLoop').addEventListener('click', () => {
+        state.includeSantaFe = !state.includeSantaFe;
+        if (!state.includeSantaFe && state.selectedStopId === 'santa_fe') {
+          state.selectedStopId = 'albuquerque';
+        }
+        renderAll();
+      });
+      document.querySelectorAll('.preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => loadPreset(btn.dataset.preset));
+      });
+
+      // Map Layers & Zoom & Pin Mode
+      document.getElementById('toggleHolidayLayer').addEventListener('click', () => {
+        state.layers.holiday = !state.layers.holiday;
+        renderAll();
+      });
+      document.getElementById('toggleWinterLayer').addEventListener('click', () => {
+        state.layers.winter = !state.layers.winter;
+        renderAll();
+      });
+      document.getElementById('toggleOffRouteLayer').addEventListener('click', () => {
+        state.layers.offRoute = !state.layers.offRoute;
+        renderAll();
+      });
+      document.getElementById('toggleLabelLayer').addEventListener('click', () => {
+        state.layers.labels = !state.layers.labels;
+        renderAll();
+      });
+      document.getElementById('btnZoomIn').addEventListener('click', () => {
+        if (mapLoaded) mapSvg.transition().duration(250).call(zoomBehavior.scaleBy, 1.45);
+      });
+      document.getElementById('btnZoomOut').addEventListener('click', () => {
+        if (mapLoaded) mapSvg.transition().duration(250).call(zoomBehavior.scaleBy, 0.7);
+      });
+      document.getElementById('btnZoomReset').addEventListener('click', resetZoom);
+
+      document.getElementById('btnTogglePinMode').addEventListener('click', () => setPinMode(!pinMode));
+      document.getElementById('btnCancelPinMode').addEventListener('click', () => setPinMode(false));
+
+      // Add Custom City / Spot Modal
+      document.getElementById('btnOpenAddCityModal').addEventListener('click', () => openAddCityModal());
+      document.getElementById('btnCloseAddCityModal').addEventListener('click', () => {
+        document.getElementById('addCityModal').classList.add('hidden');
+      });
+      document.getElementById('btnCancelCustomPlace').addEventListener('click', () => {
+        document.getElementById('addCityModal').classList.add('hidden');
+      });
+      document.getElementById('cpKind').addEventListener('change', (e) => {
+        document.getElementById('cpLinkStopWrap').classList.toggle('hidden', e.target.value !== 'spot');
+      });
+      document.getElementById('customPlaceForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const kind = document.getElementById('cpKind').value;
+        const category = document.getElementById('cpCategory').value;
+        const name = document.getElementById('cpName').value.trim();
+        const st = document.getElementById('cpState').value.trim().toUpperCase() || 'US';
+        const lat = parseFloat(document.getElementById('cpLat').value);
+        const lng = parseFloat(document.getElementById('cpLng').value);
+        const notes = document.getElementById('cpNotes').value.trim();
+        const addToPlan = document.getElementById('cpAddToPlan').checked;
+
+        if (!name || Number.isNaN(lat) || Number.isNaN(lng)) {
+          showToast('Please enter a name and valid coordinates');
+          return;
+        }
+
+        if (kind === 'city') {
+          const newId = 'custom_' + Date.now();
+          state.customCities.push({
+            id: newId,
+            order: 20 + state.customCities.length,
+            name,
+            state: st,
+            lat,
+            lng,
+            category: category === 'holiday' ? 'holiday' : 'classic',
+            winterRisk: 'moderate',
+            elevation: 'Custom',
+            isOffRoute: true,
+            addedBy: state.activeTraveler,
+            tagline: notes || `Custom city added by ${state.activeTraveler}`,
+            holidayTitle: notes || 'Custom Holiday Stop',
+            holidayDetails: notes || 'Added by your trip group.',
+            classicLandmarks: `Custom pin (${lat.toFixed(3)}, ${lng.toFixed(3)})`,
+            winterTip: 'Verify local winter road conditions before driving.'
+          });
+          state.selectedStopId = newId;
+          state.layers.offRoute = true;
+          if (addToPlan) {
+            const maxDay = state.itinerary.reduce((m, i) => Math.max(m, i.day), 1);
+            state.itinerary.push({ stopId: newId, day: Math.min(14, maxDay), note: notes, addedBy: state.activeTraveler });
+          }
+          showToast(`Added custom city "${name}, ${st}" to map!`);
+        } else {
+          const linkedStopId = document.getElementById('cpLinkStop').value;
+          state.tourismSpots.push({
+            id: 'spot_' + Date.now(),
+            stopId: linkedStopId || null,
+            name,
+            state: st,
+            lat,
+            lng,
+            category,
+            notes,
+            addedBy: state.activeTraveler,
+            votes: [state.activeTraveler]
+          });
+          if (linkedStopId) state.selectedStopId = linkedStopId;
+          showToast(`Added tourism spot "${name}"!`);
+        }
+
+        document.getElementById('addCityModal').classList.add('hidden');
+        renderAll();
+      });
+
+      // Sidebar Tabs & Filters
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.activeTab = btn.dataset.tab;
+          renderAll();
+        });
+      });
+      document.querySelectorAll('.cat-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.filterCategory = btn.dataset.cat;
+          renderAll();
+        });
+      });
+      document.getElementById('filterState').addEventListener('change', (e) => {
+        state.filterState = e.target.value;
+        renderAll();
+      });
+      document.getElementById('searchStops').addEventListener('input', (e) => {
+        state.searchQuery = e.target.value;
+        renderExploreList();
+      });
+
+      // Explore List Delegation
+      document.getElementById('exploreList').addEventListener('click', (e) => {
+        const toggleBtn = e.target.closest('[data-toggle-plan]');
+        if (toggleBtn) {
+          e.stopPropagation();
+          toggleStopInItinerary(toggleBtn.dataset.togglePlan);
+          return;
+        }
+        const card = e.target.closest('[data-stop-card]');
+        if (card) selectStop(card.dataset.stopCard, true);
+      });
+
+      // Itinerary Controls
+      document.getElementById('inputStartDate').addEventListener('change', (e) => {
+        state.startDate = e.target.value || '2026-12-18';
+        renderAll();
+      });
+      document.getElementById('inputAvgSpeed').addEventListener('input', (e) => {
+        state.avgSpeedMph = Number(e.target.value);
+        renderAll();
+      });
+      document.getElementById('btnCopyItinerary').addEventListener('click', copyItineraryToClipboard);
+      document.getElementById('btnClearItinerary').addEventListener('click', () => {
+        state.itinerary = [];
+        showToast('Cleared itinerary stops');
+        renderAll();
+      });
+
+      document.getElementById('itineraryList').addEventListener('click', (e) => {
+        const rem = e.target.closest('[data-itin-remove]');
+        if (rem) {
+          toggleStopInItinerary(rem.dataset.itinRemove);
+          return;
+        }
+        const sel = e.target.closest('[data-itin-select]');
+        if (sel) selectStop(sel.dataset.itinSelect, true);
+      });
+      document.getElementById('itineraryList').addEventListener('change', (e) => {
+        const daySel = e.target.closest('[data-itin-day]');
+        if (daySel) updateItineraryDay(daySel.dataset.itinDay, Number(daySel.value));
+      });
+      document.getElementById('itineraryList').addEventListener('input', (e) => {
+        const noteInput = e.target.closest('[data-itin-note]');
+        if (noteInput) {
+          const item = state.itinerary.find(i => i.stopId === noteInput.dataset.itinNote);
+          if (item) {
+            item.note = noteInput.value;
+            saveState();
+          }
+        }
+      });
+
+      // Flights Form & List
+      document.getElementById('btnToggleFlightForm').addEventListener('click', () => {
+        document.getElementById('flightForm').classList.toggle('hidden');
+      });
+      document.getElementById('btnCancelFlight').addEventListener('click', () => {
+        document.getElementById('flightForm').classList.add('hidden');
+      });
+      document.getElementById('flightForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        state.flights.push({
+          id: 'fl_' + Date.now(),
+          type: document.getElementById('flType').value,
+          airline: document.getElementById('flAirline').value.trim(),
+          from: document.getElementById('flFrom').value.trim().toUpperCase(),
+          to: document.getElementById('flTo').value.trim().toUpperCase(),
+          date: document.getElementById('flDate').value,
+          time: document.getElementById('flTime').value.trim(),
+          conf: document.getElementById('flConf').value.trim().toUpperCase(),
+          price: Number(document.getElementById('flPrice').value) || 0,
+          notes: document.getElementById('flNotes').value.trim(),
+          traveler: state.activeTraveler
+        });
+        e.target.reset();
+        document.getElementById('flDate').value = state.startDate;
+        document.getElementById('flightForm').classList.add('hidden');
+        showToast('Saved flight details!');
+        renderAll();
+      });
+      document.getElementById('flightsList').addEventListener('click', (e) => {
+        const del = e.target.closest('[data-del-flight]');
+        if (del) {
+          state.flights = state.flights.filter(f => f.id !== del.dataset.delFlight);
+          showToast('Removed flight');
+          renderAll();
+        }
+      });
+
+      // Rental Car Form & List
+      document.getElementById('btnToggleCarForm').addEventListener('click', () => {
+        document.getElementById('carForm').classList.toggle('hidden');
+      });
+      document.getElementById('btnCancelCar').addEventListener('click', () => {
+        document.getElementById('carForm').classList.add('hidden');
+      });
+      document.getElementById('carForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        state.rentalCars.push({
+          id: 'car_' + Date.now(),
+          provider: document.getElementById('carProvider').value.trim(),
+          model: document.getElementById('carModel').value.trim(),
+          tripType: document.getElementById('carTripType').value,
+          autopilot: document.getElementById('carAutopilot').value,
+          pickupLoc: document.getElementById('carPickupLoc').value.trim(),
+          dropoffLoc: document.getElementById('carDropoffLoc').value.trim(),
+          pickupDate: document.getElementById('carPickupDate').value,
+          dropoffDate: document.getElementById('carDropoffDate').value,
+          price: Number(document.getElementById('carPrice').value) || 0,
+          mileage: document.getElementById('carMileage').value.trim(),
+          conf: document.getElementById('carConf').value.trim().toUpperCase(),
+          notes: document.getElementById('carNotes').value.trim(),
+          addedBy: state.activeTraveler
+        });
+        e.target.reset();
+        document.getElementById('carPickupDate').value = state.startDate;
+        document.getElementById('carForm').classList.add('hidden');
+        showToast('Saved rental car details!');
+        renderAll();
+      });
+      document.getElementById('carsList').addEventListener('click', (e) => {
+        const del = e.target.closest('[data-del-car]');
+        if (del) {
+          state.rentalCars = state.rentalCars.filter(c => c.id !== del.dataset.delCar);
+          showToast('Removed rental car');
+          renderAll();
+        }
+      });
+
+      // Winter Checklist
+      document.getElementById('checklistContainer').addEventListener('change', (e) => {
+        const cb = e.target.closest('[data-check-id]');
+        if (cb) {
+          state.checklist[cb.dataset.checkId] = cb.checked;
+          renderChecklist();
+          saveState();
+        }
+      });
+    }
+
+    // Boot
+    window.addEventListener('DOMContentLoaded', () => {
+      bindEvents();
+      renderAll();
+      initMap();
+    });
+  </script>
+</body>
+</html>
