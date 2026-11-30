@@ -93,8 +93,8 @@
         </div>
 
         <button id="btnOpenCollabModal" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-600/20 hover:bg-teal-600/35 text-xs font-semibold text-teal-200 border border-teal-500/40 transition">
-          <i data-lucide="share-2" class="w-3.5 h-3.5 text-teal-300"></i>
-          Share / Sync
+          <span id="liveSyncDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+          <span id="liveSyncBtnLabel">Live Sync / Share</span>
         </button>
 
         <button id="btnDirection" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-100 border border-slate-700 transition">
@@ -589,9 +589,57 @@
           </form>
         </div>
 
+        <!-- Live Real-Time Cloud Sync (Firebase Realtime Database REST) -->
+        <div class="space-y-2.5 pt-3 border-t border-slate-800">
+          <div class="flex items-center justify-between gap-2">
+            <p class="font-bold text-emerald-300 flex items-center gap-1.5">
+              <i data-lucide="radio" class="w-3.5 h-3.5"></i>
+              Live Real-Time Sync (Firebase RTDB)
+            </p>
+            <span id="liveSyncStatusBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700">
+              Disconnected
+            </span>
+          </div>
+          <p class="text-slate-400 leading-relaxed">
+            Connect a free <strong>Firebase Realtime Database</strong> URL so everyone on your GitHub Pages site sees stops, votes, notes, flights, and rental cars update automatically every 3 seconds.
+          </p>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div class="sm:col-span-2">
+              <label for="syncDbUrl" class="block text-[10px] text-slate-400 mb-1">Firebase Database URL</label>
+              <input id="syncDbUrl" type="url" placeholder="https://your-project-default-rtdb.firebaseio.com" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white placeholder-slate-500 font-mono text-[11px]" />
+            </div>
+            <div>
+              <label for="syncRoomId" class="block text-[10px] text-slate-400 mb-1">Trip Room Code</label>
+              <input id="syncRoomId" type="text" placeholder="route66-xmas" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white placeholder-slate-500 font-mono text-[11px]" />
+            </div>
+          </div>
+          <div id="liveSyncErrorBox" class="hidden p-2 rounded-lg bg-rose-950/60 border border-rose-500/40 text-rose-200 text-[11px]"></div>
+          <div class="flex flex-wrap gap-2">
+            <button id="btnConnectLiveSync" type="button" class="flex-1 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold transition">
+              Connect Live Sync
+            </button>
+            <button id="btnDisconnectLiveSync" type="button" class="hidden px-3 py-1.5 rounded-lg bg-rose-600/25 hover:bg-rose-600/40 text-rose-200 border border-rose-500/40 font-semibold transition">
+              Disconnect
+            </button>
+            <button id="btnCopyLiveLink" type="button" class="px-3 py-1.5 rounded-lg bg-teal-600/25 hover:bg-teal-600/40 text-teal-200 border border-teal-500/40 font-semibold transition">
+              Copy Live Invite Link
+            </button>
+          </div>
+          <details class="rounded-lg bg-slate-950/70 border border-slate-800 p-2.5 text-[11px] text-slate-300">
+            <summary class="cursor-pointer font-semibold text-amber-300">How to get a free Firebase URL (2 mins)</summary>
+            <ol class="list-decimal list-inside space-y-1 mt-2 text-slate-400">
+              <li>Open <span class="text-slate-200 font-mono">console.firebase.google.com</span> and click <strong>Add project</strong>.</li>
+              <li>In the left menu, go to <strong>Build → Realtime Database → Create Database</strong>.</li>
+              <li>Choose <strong>Start in test mode</strong> (allows read/write for 30 days) and click <strong>Enable</strong>.</li>
+              <li>Copy the database URL (ends in <span class="font-mono text-slate-200">.firebaseio.com</span> or <span class="font-mono text-slate-200">.firebasedatabase.app</span>), paste it above, and click <strong>Connect Live Sync</strong>.</li>
+              <li>Click <strong>Copy Live Invite Link</strong> and send it to your friends—they auto-connect when they open it!</li>
+            </ol>
+          </details>
+        </div>
+
         <!-- Export Sync Code -->
         <div class="space-y-2 pt-3 border-t border-slate-800">
-          <p class="font-bold text-slate-200">1. Share Your Plan with Collaborators</p>
+          <p class="font-bold text-slate-200">Offline Option: Manual Sync Code</p>
           <p class="text-slate-400">Copy this Trip Sync Code and send it in your group chat. It bundles all planned stops, off-route cities, tourism spots, votes, comments, flights, and rental cars.</p>
           <button id="btnCopySyncCode" type="button" class="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold transition">
             <i data-lucide="copy" class="w-3.5 h-3.5"></i>
@@ -987,7 +1035,10 @@
       filterState: 'ALL',
       searchQuery: '',
       layers: { holiday: true, winter: true, offRoute: true, labels: true },
-      checklist: { c1: false, c2: false, c3: false, c4: false, c5: false, c6: false, c7: false }
+      checklist: { c1: false, c2: false, c3: false, c4: false, c5: false, c6: false, c7: false },
+      liveSync: { enabled: false, dbUrl: '', roomId: 'route66-xmas' },
+      updatedAt: 0,
+      lastEditor: 'You'
     };
 
     function loadState() {
@@ -999,18 +1050,218 @@
           ...structuredClone(defaultState),
           ...parsed,
           layers: { ...defaultState.layers, ...(parsed.layers || {}) },
-          checklist: { ...defaultState.checklist, ...(parsed.checklist || {}) }
+          checklist: { ...defaultState.checklist, ...(parsed.checklist || {}) },
+          liveSync: { ...defaultState.liveSync, ...(parsed.liveSync || {}) }
         };
       } catch (e) {
         return structuredClone(defaultState);
       }
     }
 
-    function saveState() {
+    let syncPollTimer = null;
+    let syncPushTimer = null;
+    let isApplyingRemote = false;
+    let lastSyncedAt = 0;
+
+    function saveState(skipCloudPush = false) {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       } catch (e) {
         // Ignore storage errors in sandboxed iframes
+      }
+      if (!skipCloudPush && !isApplyingRemote && state.liveSync && state.liveSync.enabled) {
+        scheduleCloudPush();
+      }
+    }
+
+    function normalizeDbUrl(url) {
+      const trimmed = String(url || '').trim().replace(/\/+$/, '');
+      if (!trimmed.startsWith('https://')) return '';
+      return trimmed;
+    }
+
+    function sanitizeRoomId(room) {
+      return String(room || 'route66-xmas').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '') || 'route66-xmas';
+    }
+
+    function getSyncEndpoint() {
+      const base = normalizeDbUrl(state.liveSync && state.liveSync.dbUrl);
+      const room = sanitizeRoomId(state.liveSync && state.liveSync.roomId);
+      if (!base) return '';
+      return `${base}/trips/${room}.json`;
+    }
+
+    function buildSyncPayload() {
+      return {
+        v: 2,
+        travelers: state.travelers,
+        itinerary: state.itinerary,
+        customCities: state.customCities,
+        tourismSpots: state.tourismSpots,
+        stopVotes: state.stopVotes,
+        stopComments: state.stopComments,
+        flights: state.flights,
+        rentalCars: state.rentalCars,
+        checklist: state.checklist,
+        startDate: state.startDate,
+        direction: state.direction,
+        includeSantaFe: state.includeSantaFe,
+        updatedAt: Date.now(),
+        lastEditor: state.activeTraveler
+      };
+    }
+
+    function setSyncError(msg) {
+      const box = document.getElementById('liveSyncErrorBox');
+      if (!box) return;
+      if (!msg) {
+        box.classList.add('hidden');
+        box.textContent = '';
+      } else {
+        box.textContent = msg;
+        box.classList.remove('hidden');
+      }
+    }
+
+    function renderLiveSyncUI() {
+      const enabled = Boolean(state.liveSync && state.liveSync.enabled && normalizeDbUrl(state.liveSync.dbUrl));
+      const room = sanitizeRoomId(state.liveSync && state.liveSync.roomId);
+      const dot = document.getElementById('liveSyncDot');
+      const label = document.getElementById('liveSyncBtnLabel');
+      const badge = document.getElementById('liveSyncStatusBadge');
+      const btnDisc = document.getElementById('btnDisconnectLiveSync');
+      const btnConn = document.getElementById('btnConnectLiveSync');
+      const urlInput = document.getElementById('syncDbUrl');
+      const roomInput = document.getElementById('syncRoomId');
+
+      if (dot) {
+        dot.className = enabled ? 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse' : 'w-2 h-2 rounded-full bg-slate-400';
+      }
+      if (label) {
+        label.textContent = enabled ? `Live: ${room}` : 'Live Sync / Share';
+      }
+      if (badge) {
+        badge.className = enabled
+          ? 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+          : 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700';
+        badge.textContent = enabled ? `Connected · ${room}` : 'Disconnected';
+      }
+      if (btnDisc) btnDisc.classList.toggle('hidden', !enabled);
+      if (btnConn) btnConn.textContent = enabled ? 'Reconnect / Sync Now' : 'Connect Live Sync';
+      if (urlInput && document.activeElement !== urlInput) urlInput.value = (state.liveSync && state.liveSync.dbUrl) || '';
+      if (roomInput && document.activeElement !== roomInput) roomInput.value = room;
+    }
+
+    function scheduleCloudPush() {
+      clearTimeout(syncPushTimer);
+      syncPushTimer = setTimeout(() => {
+        pushToCloud();
+      }, 450);
+    }
+
+    async function pushToCloud() {
+      const endpoint = getSyncEndpoint();
+      if (!endpoint) return;
+      const payload = buildSyncPayload();
+      state.updatedAt = payload.updatedAt;
+      state.lastEditor = payload.lastEditor;
+      lastSyncedAt = payload.updatedAt;
+      try {
+        const res = await fetch(endpoint, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        setSyncError('');
+      } catch (err) {
+        setSyncError('Sync push failed—check your Firebase URL and confirm Realtime Database rules allow read/write.');
+      }
+    }
+
+    async function pullFromCloud(isInitial = false) {
+      const endpoint = getSyncEndpoint();
+      if (!endpoint) return;
+      try {
+        const res = await fetch(endpoint, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const remote = await res.json();
+        setSyncError('');
+        if (!remote) {
+          if (isInitial) await pushToCloud();
+          return;
+        }
+        const remoteTs = Number(remote.updatedAt) || 0;
+        if (remoteTs > lastSyncedAt) {
+          isApplyingRemote = true;
+          lastSyncedAt = remoteTs;
+          state.updatedAt = remoteTs;
+          state.lastEditor = remote.lastEditor || 'Team';
+          if (Array.isArray(remote.travelers) && remote.travelers.length) {
+            state.travelers = remote.travelers;
+            if (!state.travelers.some(t => t.name === state.activeTraveler)) {
+              state.travelers.push({ name: state.activeTraveler, color: TRAVELER_COLORS[state.travelers.length % TRAVELER_COLORS.length] });
+            }
+          }
+          if (Array.isArray(remote.itinerary)) state.itinerary = remote.itinerary;
+          if (Array.isArray(remote.customCities)) state.customCities = remote.customCities;
+          if (Array.isArray(remote.tourismSpots)) state.tourismSpots = remote.tourismSpots;
+          if (remote.stopVotes) state.stopVotes = remote.stopVotes;
+          if (remote.stopComments) state.stopComments = remote.stopComments;
+          if (Array.isArray(remote.flights)) state.flights = remote.flights;
+          if (Array.isArray(remote.rentalCars)) state.rentalCars = remote.rentalCars;
+          if (remote.checklist) state.checklist = { ...state.checklist, ...remote.checklist };
+          if (remote.startDate) state.startDate = remote.startDate;
+          if (remote.direction) state.direction = remote.direction;
+          if (typeof remote.includeSantaFe === 'boolean') state.includeSantaFe = remote.includeSantaFe;
+          renderAll(true);
+          isApplyingRemote = false;
+          if (!isInitial && remote.lastEditor && remote.lastEditor !== state.activeTraveler) {
+            showToast(`Live update synced from ${remote.lastEditor}`);
+          }
+        }
+      } catch (err) {
+        if (isInitial) {
+          setSyncError('Could not connect to Firebase URL. Verify the HTTPS URL and Test Mode database rules.');
+        }
+      }
+    }
+
+    function startLiveSyncPolling() {
+      stopLiveSyncPolling();
+      if (!state.liveSync || !state.liveSync.enabled || !getSyncEndpoint()) return;
+      pullFromCloud(true);
+      syncPollTimer = setInterval(() => {
+        pullFromCloud(false);
+      }, 3000);
+    }
+
+    function stopLiveSyncPolling() {
+      if (syncPollTimer) {
+        clearInterval(syncPollTimer);
+        syncPollTimer = null;
+      }
+      clearTimeout(syncPushTimer);
+    }
+
+    function checkUrlHashForLiveRoom() {
+      try {
+        const hash = window.location.hash.replace(/^#/, '');
+        if (!hash) return;
+        const params = new URLSearchParams(hash);
+        const db = params.get('db');
+        const room = params.get('room');
+        if (db && normalizeDbUrl(db)) {
+          state.liveSync = {
+            enabled: true,
+            dbUrl: normalizeDbUrl(db),
+            roomId: sanitizeRoomId(room || 'route66-xmas')
+          };
+          saveState(true);
+          showToast(`Joined live trip room "${state.liveSync.roomId}"!`);
+        }
+      } catch (e) {
+        // Ignore malformed hash
       }
     }
 
@@ -1567,8 +1818,9 @@
     // =========================================================================
     // UI RENDERERS
     // =========================================================================
-    function renderAll() {
+    function renderAll(skipCloudPush = false) {
       renderTravelerControls();
+      renderLiveSyncUI();
       renderHeaderStats();
       renderStopInspector();
       renderExploreList();
@@ -1578,7 +1830,7 @@
       renderTabsAndFilters();
       renderMapOverlays();
       if (window.lucide) lucide.createIcons();
-      saveState();
+      saveState(skipCloudPush);
     }
 
     function renderTravelerControls() {
@@ -2359,6 +2611,42 @@
         renderAll();
       });
 
+      document.getElementById('btnConnectLiveSync').addEventListener('click', () => {
+        const dbUrl = normalizeDbUrl(document.getElementById('syncDbUrl').value);
+        const roomId = sanitizeRoomId(document.getElementById('syncRoomId').value);
+        if (!dbUrl) {
+          setSyncError('Enter a valid https:// Firebase Realtime Database URL.');
+          return;
+        }
+        state.liveSync = { enabled: true, dbUrl, roomId };
+        lastSyncedAt = 0;
+        setSyncError('');
+        saveState(true);
+        renderLiveSyncUI();
+        startLiveSyncPolling();
+        showToast(`Live Sync connected to room "${roomId}"!`);
+      });
+
+      document.getElementById('btnDisconnectLiveSync').addEventListener('click', () => {
+        stopLiveSyncPolling();
+        state.liveSync.enabled = false;
+        saveState(true);
+        renderLiveSyncUI();
+        showToast('Live Sync paused (local edits still saved)');
+      });
+
+      document.getElementById('btnCopyLiveLink').addEventListener('click', () => {
+        const dbUrl = normalizeDbUrl(document.getElementById('syncDbUrl').value || (state.liveSync && state.liveSync.dbUrl));
+        const roomId = sanitizeRoomId(document.getElementById('syncRoomId').value || (state.liveSync && state.liveSync.roomId));
+        if (!dbUrl) {
+          setSyncError('Paste your Firebase Database URL first to generate a Live Invite Link.');
+          return;
+        }
+        const base = window.location.href.split('#')[0];
+        const link = `${base}#room=${encodeURIComponent(roomId)}&db=${encodeURIComponent(dbUrl)}`;
+        copyText(link, 'Live Invite Link copied! Friends auto-connect when opening it.');
+      });
+
       document.getElementById('btnCopySyncCode').addEventListener('click', () => {
         copyText(encodeSyncCode(), 'Trip Sync Code copied! Send it to your group.');
       });
@@ -2656,9 +2944,13 @@
 
     // Boot
     window.addEventListener('DOMContentLoaded', () => {
+      checkUrlHashForLiveRoom();
       bindEvents();
-      renderAll();
+      renderAll(true);
       initMap();
+      if (state.liveSync && state.liveSync.enabled) {
+        startLiveSyncPolling();
+      }
     });
   </script>
 </body>
